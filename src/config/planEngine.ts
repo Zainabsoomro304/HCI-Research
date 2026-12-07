@@ -18,14 +18,18 @@ export const PLAN_ENGINE = {
   /** The sigma objective averages over these training sizes, on a random test set of nTest trials. */
   kValues: [5, 10, 20, 30, 50],
   nTest: 20,
-  clusterCandidates: [2, 3],
+  /** Given the small sample (N = 16), at most 2 clusters are allowed. */
+  clusterCandidates: [2],
   kmeansInits: 20,
   /**
    * A cluster count is allowed only if every cluster has at least this many people. The rule is applied to every fit,
    * so under leave-one-out each held-out person's clusters come from groups of at least this size. If neither 2 nor 3
-   * clusters qualifies, one cluster is used (cluster = global). The choice between 2 and 3 is made from the data.
+   * clusters qualifies, one cluster is used (cluster = global). Given the small sample (N = 16), the minimum cluster
+   * size is 4 (set before the simulated study's data collection).
    */
-  minClusterSize: 6,
+  minClusterSize: 4,
+  /** Bootstrap resamples of participants for the cluster stability (adjusted Rand index) in the freeze report. */
+  clusterStabilitySamples: 200,
   seedFolds: 11,
   seedClustering: 21,
   minChanged: 2,

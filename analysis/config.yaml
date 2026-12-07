@@ -25,6 +25,8 @@ cleaning:
   fast_rt_ms: 300
   exclude_fast_rt: false
   fatigue_half_boundary: 40           # trials 1-40 = first half, matching the platform's floor(80 / 2)
+  # Sensitivity only: leave out participants who missed an attention check (sessions before 2026-11-23 had 2).
+  exclude_attention_failures: false
 
 model:
   # Linear busyness is removed: numChangedSettings is the exact sum of the 8 dummies, so a linear term cannot be
@@ -45,9 +47,10 @@ targets:
   max_changed: 4
 
 clusters:
-  candidates: [2, 3]
+  # Given the small sample (N = 16), the minimum cluster size was set to 4 and at most 2 clusters were allowed.
+  candidates: [2]
   kmeans_n_init: 20
-  min_cluster_size: 6                 # a cluster count is allowed only if every cluster has this many people (else 1 cluster)
+  min_cluster_size: 4                 # a cluster count is allowed only if every cluster has this many people (else 1 cluster)
 
 preferences:
   k_values: [5, 10, 20, 30, 50]

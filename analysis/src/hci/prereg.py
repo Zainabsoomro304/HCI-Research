@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from hci.clustering import cluster_rule
 from hci.config import ANALYSIS_DIR, Config, config_hash
 from hci.power import power_table, required_n
 
@@ -131,7 +132,7 @@ All comparisons are leave-one-out: for each participant, the nuisance terms, sig
 
 - Choice-based clusters: k-means on each person's weights, with {" or ".join(str(k) for k in config.clusters.candidates)} clusters chosen by silhouette. A held-out person is assigned by likelihood, using only their first k training comparisons.
 - Questionnaire clusters: k-means on the self-rated preference items with the same number of clusters. "No preference" is neutral. A held-out person is assigned from their answers alone, so this start also exists at k = 0.
-- The number of clusters (2 or 3) is chosen from the data at freeze time, and a count is allowed only if every cluster has at least {config.clusters.min_cluster_size} people in every leave-one-out fit; otherwise 1 cluster (cluster = global). The choice and its stability (adjusted Rand index across leave-one-out fits and bootstrap resamples) are reported.
+- {cluster_rule(config)} The choice and its stability (adjusted Rand index across leave-one-out fits and bootstrap resamples) are reported, both for the clustering used at freeze and in the analysis. Given the small sample (N = 16), the minimum cluster size was set to 4 and at most 2 clusters were allowed.
 
 ## Session 2 conditions and frozen models
 

@@ -119,7 +119,7 @@ describe("freeze and generate", () => {
         }
       }
       expect(await prisma.adminAction.count({ where: { action: "freeze" } })).toBe(1);
-      // Clusters: 2 or 3 chosen from the data, each with at least 6 people; choice and stability are stored.
+      // Clusters: a count from the candidates chosen from the data, each with at least minClusterSize people; choice and stability are stored.
       const report = frozen.clusters as unknown as { poolK: number; poolSizes: number[]; looK: Record<string, number>; meanAgreement: number | null };
       expect(Object.values(report.looK).reduce((a, b) => a + b, 0)).toBe(32);
       if (report.poolK > 1) expect(Math.min(...report.poolSizes)).toBeGreaterThanOrEqual(PLAN_ENGINE.minClusterSize);

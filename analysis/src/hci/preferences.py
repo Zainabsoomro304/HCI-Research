@@ -17,8 +17,8 @@ from sklearn.metrics import adjusted_rand_score
 from statsmodels.stats.multitest import multipletests
 
 from hci import figures
-from hci.clean import CleanData, clean
-from hci.clustering import fit_choice_clusters
+from hci.clean import CleanData, clean, sensitivity_label
+from hci.clustering import cluster_rule, fit_choice_clusters
 from hci.conditions import restricted_argmax
 from hci.config import Config
 from hci.encoding import FEATURES, encode
@@ -209,6 +209,30 @@ def _describe_clusters(data: CleanData, answers: dict[str, np.ndarray], config: 
     )
 
 
+def freeze_cluster_table(frozen_model: dict) -> pd.DataFrame:
+    """The clustering behind the Session 2 plans, as the freeze recorded it (empty if the export has no freeze)."""
+    report = frozen_model.get("clusters") or {}
+    if not report:
+        return pd.DataFrame()
+    ari = report.get("bootstrapAri") or {}
+    loo = report.get("looK") or {}
+    return pd.DataFrame(
+        [
+            {
+                "k": report.get("poolK"),
+                "sizes": ", ".join(str(s) for s in report.get("poolSizes", [])),
+                "silhouette": report.get("silhouette"),
+                "stability_ari_mean": ari.get("mean"),
+                "stability_ari_low": ari.get("low"),
+                "stability_ari_high": ari.get("high"),
+                "bootstrap_samples": ari.get("samples"),
+                "loo_fits_by_k": ", ".join(f"k={k} ({n})" for k, n in sorted(loo.items())),
+                "loo_agreement_mean": report.get("meanAgreement"),
+            }
+        ]
+    )
+
+
 def _gamma_sensitivity(scratch: pd.DataFrame, config: Config) -> pd.DataFrame:
     """Linear busyness is not identifiable. If a share gamma of every weight were really busyness bias, a person's
     preference would be w - gamma. This reports how many personal targets that assumption would move."""
@@ -387,7 +411,7 @@ def _analyse(export_data, config: Config, *, work: Path, label: str) -> dict[str
 def run_preferences(export_path: Path, config: Config, *, output_root: Path | None = None) -> Path:
     export_data = load_export(export_path)
     run: Run = new_run(
-        "preferences", export_sha=export_data.sha256, config=config, synthetic=export_data.synthetic, root=output_root
+        "preferences", export_sha=export_data.sha256, config=config, root=output_root
     )
     work = run.directory / "work"
     work.mkdir(parents=True, exist_ok=True)
@@ -492,7 +516,7 @@ def run_preferences(export_path: Path, config: Config, *, output_root: Path | No
     truth = None
     truth_path = export_path.with_suffix(".truth.json")
     recovery = None
-    if export_data.synthetic and truth_path.exists():
+    if truth_path.exists():
         truth = json.loads(truth_path.read_text(encoding="utf-8"))
         recovery = _recovery_checks(data, truth, description, curves, config)
 
@@ -502,6 +526,15 @@ def run_preferences(export_path: Path, config: Config, *, output_root: Path | No
         "self_consistency",
         data.participants[["participant_code", "language", "n_consistent", "n_repeats", "self_consistency"]],
         "Self-consistency per participant",
+    )
+    run.write_table(
+        "self_consistency_summary",
+        pd.DataFrame(
+            [{"participants": len(raw.dropna()), "mean": ceiling["mean"], "ci_low": ceiling["low"],
+              "ci_high": ceiling["high"], "corrected_ceiling": ceiling["corrected"], "min": raw.min(),
+              "median": raw.median(), "max": raw.max()}]
+        ),  # fmt: skip
+        "Self-consistency across participants (95% bootstrap CI for the mean)",
     )
     run.write_table("fatigue", fatigue, "Fatigue models. Half and gap: consistent ~ half + gap + (1|participant).")
     run.write_table("accuracy_by_start", accuracy, "Accuracy by starting point and k with 95% bootstrap CIs")
@@ -516,6 +549,8 @@ def run_preferences(export_path: Path, config: Config, *, output_root: Path | No
     run.write_table("contrasts", primary["contrasts"], "Pairwise starting-point contrasts at each k (Holm within k)")
     run.write_table("zero_comparisons", zero, "No comparisons at all (k = 0)")
     run.write_table("clusters", cluster_summary, "Choice-based clusters, all eligible participants")
+    freeze_clusters = freeze_cluster_table(export_data.frozen_model)
+    run.write_table("freeze_clusters", freeze_clusters, "Clusters recorded at Freeze & generate, with bootstrap stability")
     run.write_table(
         "cluster_weights",
         pd.DataFrame(description.weights, columns=list(FEATURES)).assign(cluster=lambda d: d.index + 1),
@@ -550,6 +585,8 @@ def run_preferences(export_path: Path, config: Config, *, output_root: Path | No
         f"{n} eligible participants, {len(data.main)} main trials, {len(data.repeats)} repeat pairs. Every rule below is switchable in config.yaml."
     )
     report.table(exclusions)
+    if label := sensitivity_label(config):
+        report.banner(label)
     exploratory = n < config.study.small_n_threshold
     if exploratory:
         report.banner(
@@ -620,9 +657,12 @@ def run_preferences(export_path: Path, config: Config, *, output_root: Path | No
         report.table(slopes)
     report.h3("Clusters")
     report.p(
-        f"The number of clusters (2 or 3) is chosen from the data by silhouette, and a count is allowed only if every cluster has at least {config.clusters.min_cluster_size} people, in every leave-one-out fit as well; otherwise 1 cluster is used (cluster = global). Stability is the bootstrap adjusted Rand index. The profiles use all eligible participants and are descriptive; predictions use the leave-one-out clusters."
+        f"{cluster_rule(config)} Stability is the bootstrap adjusted Rand index. The profiles use all eligible participants and are descriptive; predictions use the leave-one-out clusters."
     )
     report.table(cluster_summary)
+    if len(freeze_clusters):
+        report.p("The clustering recorded at Freeze & generate (the one behind the Session 2 plans), with the platform's own bootstrap stability:")
+        report.table(freeze_clusters)
     report.figure("cluster_profiles", "Choice-based cluster weight profiles")
 
     report.h2("Nuisance check: scene and language")

@@ -9,6 +9,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from hci.config import Config
 from hci.kmeans import kmeans, silhouette
 from hci.model import Comparisons, Nuisance, fit_pooled, log_likelihood
 
@@ -80,3 +81,11 @@ def fit_choice_clusters(
 def assign_by_likelihood(data: Comparisons, cluster_weights: np.ndarray, nuisance: Nuisance) -> int:
     """The cluster whose model gives `data` the highest likelihood. Pass only training comparisons."""
     return int(np.argmax([log_likelihood(data, w, nuisance) for w in cluster_weights]))
+
+
+def cluster_rule(config: Config) -> str:
+    """The cluster-count rule in words."""
+    candidates, size = config.clusters.candidates, config.clusters.min_cluster_size
+    if len(candidates) == 1:
+        return f"At most {candidates[0]} clusters are formed, at freeze time and in the analysis: {candidates[0]} clusters are used only if every cluster has at least {size} people in every leave-one-out fit; otherwise 1 cluster (cluster = global)."
+    return f"The number of clusters ({' or '.join(map(str, candidates))}) is chosen from the data at freeze time, and a count is allowed only if every cluster has at least {size} people in every leave-one-out fit; otherwise 1 cluster (cluster = global)."

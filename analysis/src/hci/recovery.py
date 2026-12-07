@@ -1,4 +1,4 @@
-"""Parameter recovery on SYNTHETIC data: can the model get the known weights back?
+"""Parameter recovery on a generated dataset (`hci simulate`): can the model get the known weights back?
 
 Only w + gamma (every weight shifted by the linear busyness bias) is identifiable, so that is the recovery target.
 Correlation cannot see a constant shift, so r alone would pass whatever gamma is. The report therefore also gives the
@@ -27,8 +27,8 @@ def recovery_report(
     export_path: Path, truth_path: Path, config: Config, *, ks: tuple[int, ...] = (5, 10, 20, 30, 50, 70)
 ) -> dict[str, Any]:
     truth = json.loads(Path(truth_path).read_text(encoding="utf-8"))
-    if not truth.get("SYNTHETIC"):
-        raise ValueError(f"{truth_path} is not SYNTHETIC ground truth")
+    if "participants" not in truth or "busy_gamma" not in truth:
+        raise ValueError(f"{truth_path} is not a ground-truth file from hci simulate")
     export = load_export(export_path)
     data = clean(export, config)
     people = by_participant(data.main)
@@ -80,7 +80,6 @@ def recovery_report(
     expected = np.array([p["expected_consistency"] for p in truth["participants"]])
     observed = data.participants["self_consistency"].to_numpy(float)
     return {
-        "SYNTHETIC": True,
         "n_participants": len(codes),
         "sigma": sigma,
         "sigma_losses": {str(s): round(v, 4) for s, v in losses.items()},

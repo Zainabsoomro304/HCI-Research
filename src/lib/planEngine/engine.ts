@@ -29,6 +29,8 @@ export interface SharedModels {
   clusterLabels: number[];
   clusterCodes: string[];
   silhouette: number | null;
+  /** The per-person weights that were clustered (same order as clusterCodes), for the stability check. */
+  clusterPoints?: number[][];
 }
 
 export interface ParticipantModels {
@@ -134,7 +136,7 @@ export function buildShared(others: ReadonlyMap<string, Comparisons>, sigma: num
             parts.filter((_, i) => chosen.labels[i] === c),
           ),
         );
-  return { nuisance, sigma, globalW, clusterWeights, clusterLabels: chosen.labels, clusterCodes: codes, silhouette: chosen.silhouette };
+  return { nuisance, sigma, globalW, clusterWeights, clusterLabels: chosen.labels, clusterCodes: codes, silhouette: chosen.silhouette, clusterPoints: scratch };
 }
 
 export function assignByLikelihood(data: Comparisons, clusterWeights: readonly number[][], nuisance: Nuisance): number {
@@ -277,7 +279,7 @@ export function engineWarnings(eligible: number, pool?: Pick<SharedModels, "clus
   const smallest = 2 * PLAN_ENGINE.minClusterSize + 1;
   if (eligible < smallest)
     warnings.push(`Only ${eligible} eligible participants: clusters need at least ${PLAN_ENGINE.minClusterSize} people each under leave-one-out (${smallest}+ participants), so 1 cluster is used (cluster = global).`);
-  else if (pool && pool.clusterWeights.length === 1) warnings.push(`No split into 2 or 3 clusters gave every cluster at least ${PLAN_ENGINE.minClusterSize} people, so 1 cluster is used (cluster = global).`);
+  else if (pool && pool.clusterWeights.length === 1) warnings.push(`No split into ${PLAN_ENGINE.clusterCandidates.join(" or ")} clusters gave every cluster at least ${PLAN_ENGINE.minClusterSize} people, so 1 cluster is used (cluster = global).`);
   return warnings;
 }
 
@@ -313,6 +315,41 @@ export interface ClusterReport {
   /** Adjusted Rand index between each leave-one-out clustering and the full clustering of the same people. */
   meanAgreement: number | null;
   minAgreement: number | null;
+  /** Bootstrap stability of the full clustering: participants resampled with replacement, k-means refitted with the same k, every person assigned to the nearest refitted centre, and the adjusted Rand index taken against the full clustering. */
+  bootstrapAri: { mean: number; low: number; high: number; samples: number } | null;
+}
+
+function nearestCentre(point: readonly number[], centres: readonly number[][]): number {
+  let best = 0;
+  let bestD = Infinity;
+  centres.forEach((c, i) => {
+    let d = 0;
+    for (let j = 0; j < c.length; j++) d += (point[j]! - c[j]!) ** 2;
+    if (d < bestD) {
+      bestD = d;
+      best = i;
+    }
+  });
+  return best;
+}
+
+/** Bootstrap adjusted Rand index of the full clustering (null with 1 cluster). Same procedure as analysis/src/hci/preferences.py. */
+export function bootstrapStability(pool: Pick<SharedModels, "clusterWeights" | "clusterLabels" | "clusterPoints">): ClusterReport["bootstrapAri"] {
+  const k = pool.clusterWeights.length;
+  const points = pool.clusterPoints;
+  if (k < 2 || !points || points.length < 2) return null;
+  const rng = createRng(hashSeed(`stability|${PLAN_ENGINE.seedClustering}`));
+  const aris: number[] = [];
+  for (let b = 0; b < PLAN_ENGINE.clusterStabilitySamples; b++) {
+    const sample = Array.from({ length: points.length }, () => points[rng.int(0, points.length - 1)]!);
+    if (new Set(sample.map((p) => p.join(","))).size < k) continue;
+    const { centroids } = kmeans(sample, k, PLAN_ENGINE.seedClustering, 5);
+    aris.push(adjustedRand(pool.clusterLabels, points.map((p) => nearestCentre(p, centroids))));
+  }
+  if (!aris.length) return null;
+  const sorted = [...aris].sort((a, b) => a - b);
+  const q = (p: number) => sorted[Math.min(sorted.length - 1, Math.max(0, Math.round(p * (sorted.length - 1))))]!;
+  return { mean: aris.reduce((s, v) => s + v, 0) / aris.length, low: q(0.025), high: q(0.975), samples: aris.length };
 }
 
 /** The cluster choice and its stability across the leave-one-out fits, for the freeze report. */
@@ -336,6 +373,7 @@ export function clusterReport(pool: SharedModels, results: readonly Pick<Partici
     looK,
     meanAgreement: agreements.length ? agreements.reduce((s, v) => s + v, 0) / agreements.length : null,
     minAgreement: agreements.length ? Math.min(...agreements) : null,
+    bootstrapAri: bootstrapStability(pool),
   };
 }
 

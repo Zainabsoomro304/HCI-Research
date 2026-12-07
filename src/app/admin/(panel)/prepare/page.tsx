@@ -199,7 +199,8 @@ export default async function PreparePage() {
               {Object.entries(clusters.looK)
                 .map(([k, n]) => `${n} with ${k} cluster${k === "1" ? "" : "s"}`)
                 .join(", ")}
-              {clusters.meanAgreement !== null && clusters.poolK > 1 ? `. Stability (adjusted Rand index vs the full clustering): mean ${clusters.meanAgreement.toFixed(2)}, lowest ${clusters.minAgreement!.toFixed(2)}` : ""}.
+              {clusters.meanAgreement !== null && clusters.poolK > 1 ? `. Stability (adjusted Rand index vs the full clustering): mean ${clusters.meanAgreement.toFixed(2)}, lowest ${clusters.minAgreement!.toFixed(2)}` : ""}
+              {clusters.bootstrapAri ? `. Bootstrap stability (adjusted Rand index, ${clusters.bootstrapAri.samples} resamples): mean ${clusters.bootstrapAri.mean.toFixed(2)}, 95% interval ${clusters.bootstrapAri.low.toFixed(2)} to ${clusters.bootstrapAri.high.toFixed(2)}` : ""}.
             </p>
           )}
           {excluded.length > 0 && (

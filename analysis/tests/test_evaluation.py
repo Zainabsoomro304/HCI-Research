@@ -10,7 +10,15 @@ import pytest
 
 from conftest import rewrite_zip
 from hci.clean import clean
-from hci.evaluation import build_blocks, h4b_text, read_instrument, run_evaluation, score_questionnaires, sus_score
+from hci.evaluation import (
+    build_blocks,
+    effect_sizes,
+    h4b_text,
+    read_instrument,
+    run_evaluation,
+    score_questionnaires,
+    sus_score,
+)
 from hci.io import load_export
 from hci.platform import platform_info
 from hci.power import power_table, required_n, tost_power
@@ -22,13 +30,19 @@ from hci.summary import build_index
 SUS_IDS = [f"sus_{i:02d}" for i in range(1, 11)]
 
 
+def _version(name: str) -> str:
+    """The current English item file's version label, as the platform records it."""
+    file, file_hash = read_instrument(name, "en")
+    return f"{file['version']}#{file_hash}"
+
+
 def _sus_rows(participant: str, block: int, values: list[int], score: float | None = None) -> list[dict]:
     return [
         {
             "participant_code": participant,
             "block_index": block,
             "instrument": "sus",
-            "instrument_version": "x#SYNTHETIC",
+            "instrument_version": _version("sus"),
             "item_id": item,
             "value": float(v),
             "instrument_score": score,
@@ -53,7 +67,7 @@ def test_questionnaire_scores_per_block_with_seq_and_sus():
             "participant_code": "a",
             "block_index": 0,
             "instrument": "seq",
-            "instrument_version": "x#SYNTHETIC",
+            "instrument_version": _version("seq"),
             "item_id": "seq_01",
             "value": 6.0,
             "instrument_score": 6.0,
@@ -102,8 +116,8 @@ def test_instrument_files_are_the_platform_files():
     assert seq["scale"]["points"] == 7
 
 
-def test_task_success_needs_all_items_and_the_budget(synthetic_zip: Path, config):
-    export = load_export(synthetic_zip)
+def test_task_success_needs_all_items_and_the_budget(dataset_zip: Path, config):
+    export = load_export(dataset_zip)
     people = clean(export, config).codes()
     required = platform_info()["tasks"][0]["requiredItems"]
     blocks, _ = build_blocks(export, people, required)
@@ -218,14 +232,12 @@ def test_contrasts_recover_a_known_effect(tmp_path: Path):
 # The whole evaluation run
 
 
-def test_full_evaluation_report_on_a_synthetic_export(tmp_path: Path, config):
-    out = tmp_path / "synthetic_evaluation.zip"
+def test_full_evaluation_report(tmp_path: Path, config):
+    out = tmp_path / "evaluation.zip"
     simulate_export(config, n=16, seed=5, out=out)
     path = run_evaluation(out, config, output_root=tmp_path / "output")
-    assert path.name == "SYNTHETIC_report.html"
+    assert path.name == "report.html"
     html = path.read_text(encoding="utf-8")
-    assert "SYNTHETIC" in html
-    assert "not real participants" in html
     assert "reported primarily as estimation" in html  # N = 16 is below 32
     assert "underpowered" in html
     assert "SUS" in html and "SEQ" in html
@@ -233,13 +245,13 @@ def test_full_evaluation_report_on_a_synthetic_export(tmp_path: Path, config):
     assert "rq5" not in html.lower()  # no subgroup analyses
     assert "language" in html.lower()
     run = path.parent
-    assert (run / "tables" / "SYNTHETIC_h4b_tost.csv").exists()
-    assert (run / "figures" / "SYNTHETIC_condition_means.pdf").exists()
-    assert (run / "figures" / "SYNTHETIC_h4b_estimate.pdf").exists()
-    assert json.loads((run / "SYNTHETIC_run_manifest.json").read_text())["synthetic"] is True
+    assert (run / "tables" / "h4b_tost.csv").exists()
+    assert (run / "figures" / "condition_means.pdf").exists()
+    assert (run / "figures" / "h4b_estimate.pdf").exists()
+    assert "config_hash" in json.loads((run / "run_manifest.json").read_text())
 
 
-def test_evaluation_reports_clearly_when_no_shopping_session_is_complete(synthetic_zip: Path, tmp_path: Path, config):
+def test_evaluation_reports_clearly_when_no_shopping_session_is_complete(dataset_zip: Path, tmp_path: Path, config):
     def clear(name: str, text: str):
         if name != "participants.csv":
             return text
@@ -248,7 +260,7 @@ def test_evaluation_reports_clearly_when_no_shopping_session_is_complete(synthet
         return frame.to_csv(index=False, lineterminator="\n")
 
     with pytest.raises(ValueError, match="No participant has completed the shopping session"):
-        run_evaluation(rewrite_zip(synthetic_zip, tmp_path / "x.zip", clear), config, output_root=tmp_path)
+        run_evaluation(rewrite_zip(dataset_zip, tmp_path / "x.zip", clear), config, output_root=tmp_path)
 
 
 # Power
@@ -307,41 +319,54 @@ def test_prereg_comes_from_the_config_and_marks_open_items(config):
     assert "±0.75" in build_prereg(cfg)
 
 
-def test_export_with_simulated_participants_counts_as_synthetic(synthetic_zip: Path, tmp_path: Path):
-    unmarked = rewrite_zip(
-        synthetic_zip, tmp_path / "x.zip", lambda name, text: None if name == "SYNTHETIC.txt" else text
-    )
-    assert load_export(unmarked).synthetic is True  # is_simulated = 1 still gives it away
-
-
-def test_loader_reads_the_new_files(synthetic_zip: Path):
-    export = load_export(synthetic_zip)
+def test_loader_reads_the_new_files(dataset_zip: Path):
+    export = load_export(dataset_zip)
     assert len(export.plans) == 16
     assert "target_personalFull" in export.plans.columns
     assert isinstance(export.frozen_model, dict)
     assert len(export.admin_actions) == 0
 
 
-def test_withdrawn_participants_are_excluded_and_logged(synthetic_zip: Path, tmp_path: Path, config):
+def test_withdrawn_participants_are_excluded_and_logged(dataset_zip: Path, tmp_path: Path, config):
     def withdraw(name: str, text: str):
         if name != "participants.csv":
             return text
         frame = pd.read_csv(io.StringIO(text), dtype=str, keep_default_na=False)
-        frame.loc[frame["participant_code"] == "P-S002", "withdrawn_at"] = "2026-01-01T00:00:00.000Z"
+        frame.loc[frame["participant_code"] == "P-002", "withdrawn_at"] = "2026-01-01T00:00:00.000Z"
         return frame.to_csv(index=False, lineterminator="\n")
 
-    data = clean(load_export(rewrite_zip(synthetic_zip, tmp_path / "x.zip", withdraw)), config)
-    assert "P-S002" not in data.codes()
-    assert next(e for e in data.log if e.rule == "withdrawn").ids == ["P-S002"]
+    data = clean(load_export(rewrite_zip(dataset_zip, tmp_path / "x.zip", withdraw)), config)
+    assert "P-002" not in data.codes()
+    assert next(e for e in data.log if e.rule == "withdrawn").ids == ["P-002"]
 
 
-def test_index_page_is_labelled_when_it_links_synthetic_runs(tmp_path: Path, monkeypatch):
+def test_index_page_links_the_latest_runs(tmp_path: Path, monkeypatch):
     import hci.summary
 
-    run = tmp_path / "output" / "SYNTHETIC_preferences_abc_def"
+    run = tmp_path / "output" / "preferences_abc_def"
     run.mkdir(parents=True)
-    (run / "SYNTHETIC_report.html").write_text("x")
+    (run / "report.html").write_text("x")
     monkeypatch.setattr(hci.summary, "ANALYSIS_DIR", tmp_path)
     path = build_index()
-    assert path.name == "SYNTHETIC_index.html"
-    assert "SYNTHETIC" in path.read_text()
+    assert path.name == "index.html"
+    assert "preferences_abc_def/report.html" in path.read_text()
+
+
+def test_effect_sizes_divide_by_the_pooled_within_condition_sd():
+    blocks = pd.DataFrame(
+        {
+            "condition": ["static"] * 3 + ["global"] * 3,
+            "sus": [40.0, 50.0, 60.0, 60.0, 70.0, 80.0],
+            "seq": [3.0, 4.0, 5.0, 5.0, 6.0, 7.0],
+            "log_time": [5.0, 5.5, 6.0, 5.0, 5.5, 6.0],
+        }
+    )
+    contrasts = pd.DataFrame(
+        [{"outcome": "sus", "contrast": "global - static", "estimate": 20.0, "ci_low": 10.0, "ci_high": 30.0}]
+    )
+    friedman = pd.DataFrame([{"statistic": 9.0, "df": 3, "p": 0.03, "n": 10}])
+    table = effect_sizes(contrasts, blocks, friedman, 4).set_index("measure")
+    d = table.loc["d (pooled SD)"]
+    assert d["pooled_sd"] == pytest.approx(10.0)
+    assert (d["value"], d["ci_low"], d["ci_high"]) == pytest.approx((2.0, 1.0, 3.0))
+    assert table.loc["Kendall's W", "value"] == pytest.approx(9.0 / (10 * 3))

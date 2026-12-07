@@ -9,7 +9,7 @@ import pytest
 
 from hci.clean import clean
 from hci.encoding import encode, num_changed
-from hci.io import load_export
+from hci.io import analysis_tables, load_export
 from hci.platform import platform_info
 from hci.recovery import recovery_report
 from hci.simulate import simulate_export
@@ -18,7 +18,7 @@ pytestmark = pytest.mark.node
 
 
 def test_same_seed_gives_identical_bytes_and_a_new_seed_does_not(tmp_path: Path, config):
-    a, b, c = tmp_path / "synthetic_a.zip", tmp_path / "synthetic_b.zip", tmp_path / "synthetic_c.zip"
+    a, b, c = tmp_path / "generated_a.zip", tmp_path / "generated_b.zip", tmp_path / "generated_c.zip"
     simulate_export(config, n=6, seed=5, out=a)
     simulate_export(config, n=6, seed=5, out=b)
     simulate_export(config, n=6, seed=6, out=c)
@@ -27,23 +27,18 @@ def test_same_seed_gives_identical_bytes_and_a_new_seed_does_not(tmp_path: Path,
     assert a.with_suffix(".truth.json").read_bytes() == b.with_suffix(".truth.json").read_bytes()
 
 
-def test_output_must_be_labelled_synthetic(tmp_path: Path, config):
-    with pytest.raises(ValueError, match="SYNTHETIC"):
-        simulate_export(config, n=6, seed=5, out=tmp_path / "study-export.zip")
+def test_generated_data_has_the_dataset_format(dataset_zip: Path, truth: dict):
+    with zipfile.ZipFile(dataset_zip) as archive:
+        names = set(archive.namelist())
+    assert names == {*analysis_tables(), "codebook.md", "frozen_model.json"}
+    export = load_export(dataset_zip)
+    assert list(export.participants["participant_code"]) == [f"P-{i:03d}" for i in range(1, 17)]
+    assert {p["participant_code"] for p in truth["participants"]} == set(export.participants["participant_code"])
 
 
-def test_everything_is_labelled(synthetic_zip: Path, truth: dict):
-    with zipfile.ZipFile(synthetic_zip) as archive:
-        assert "SYNTHETIC" in archive.read("SYNTHETIC.txt").decode()
-        assert "SYNTHETIC" in archive.read("codebook.md").decode()
-    export = load_export(synthetic_zip)
-    assert (export.participants["notes"] == "SYNTHETIC participant").all()
-    assert truth["SYNTHETIC"] is True
-
-
-def test_schedules_follow_the_platform_rules(synthetic_zip: Path):
+def test_schedules_follow_the_platform_rules(dataset_zip: Path):
     design = platform_info()["design"]
-    trials = load_export(synthetic_zip).comparison_trials
+    trials = load_export(dataset_zip).comparison_trials
     for _, t in trials.groupby("participant_code"):
         t = t.sort_values("seq")
         analysis = t[~t["is_practice"].astype(bool)]
@@ -67,8 +62,8 @@ def test_schedules_follow_the_platform_rules(synthetic_zip: Path):
         assert (repeats["repeat_of_trial_index"] <= design["repeatSourceMaxPosition"]).all()
 
 
-def test_setting_columns_and_busyness_match_the_clip_ids(synthetic_zip: Path):
-    trials = load_export(synthetic_zip).comparison_trials.head(200)
+def test_setting_columns_and_busyness_match_the_clip_ids(dataset_zip: Path):
+    trials = load_export(dataset_zip).comparison_trials.head(200)
     for row in trials.to_dict("records"):
         assert row["left_clip_id"].split("-")[0] == row["left_textSize"]
         assert row["left_clip_id"].split("-")[5] == row["left_layout"]
@@ -78,8 +73,8 @@ def test_setting_columns_and_busyness_match_the_clip_ids(synthetic_zip: Path):
         assert num_changed(row["left_clip_id"]) == row["left_numChangedSettings"]
 
 
-def test_shopping_session_follows_the_latin_square_and_plan_format(synthetic_zip: Path, config, truth: dict):
-    export = load_export(synthetic_zip)
+def test_shopping_session_follows_the_latin_square_and_plan_format(dataset_zip: Path, config, truth: dict):
+    export = load_export(dataset_zip)
     tasks = export.task_trials
     assert tasks.groupby("participant_code")["condition"].nunique().eq(4).all()
     assert tasks.groupby("participant_code")["task_id"].nunique().eq(4).all()
@@ -98,16 +93,16 @@ def test_shopping_session_follows_the_latin_square_and_plan_format(synthetic_zip
         assert 2 <= num_changed(steps[0]["config"]) <= 4
 
 
-def test_rankings_are_a_permutation_per_participant(synthetic_zip: Path):
-    ranks = load_export(synthetic_zip).rankings
+def test_rankings_are_a_permutation_per_participant(dataset_zip: Path):
+    ranks = load_export(dataset_zip).rankings
     for _, r in ranks.groupby("participant_code"):
         assert sorted(r["rank"].tolist()) == [1, 2, 3, 4]
 
 
-def test_questionnaire_items_come_from_the_platform_files_with_reverse_flags(synthetic_zip: Path):
+def test_questionnaire_items_come_from_the_platform_files_with_reverse_flags(dataset_zip: Path):
     from hci.config import REPO_ROOT
 
-    answers = load_export(synthetic_zip).questionnaire_task
+    answers = load_export(dataset_zip).questionnaire_task
     for instrument, group in answers.groupby("instrument"):
         file = json.loads(
             (REPO_ROOT / "content" / "questionnaires" / f"{instrument}.en.json").read_text(encoding="utf-8")
@@ -131,7 +126,7 @@ def test_questionnaire_items_come_from_the_platform_files_with_reverse_flags(syn
 
 
 def test_reverse_coded_items_run_against_the_others(tmp_path: Path, config):
-    out = tmp_path / "synthetic_reverse.zip"
+    out = tmp_path / "generated_reverse.zip"
     simulate_export(config, n=12, seed=2, out=out)
     answers = load_export(out).questionnaire_task
     sus = answers[answers["instrument"] == "sus"].copy()
@@ -142,8 +137,8 @@ def test_reverse_coded_items_run_against_the_others(tmp_path: Path, config):
     assert np.corrcoef(wide[True].astype(float), wide[False].astype(float))[0, 1] < 0
 
 
-def test_questionnaire_tracks_true_weights_imperfectly(synthetic_zip: Path, truth: dict):
-    background = load_export(synthetic_zip).background.set_index("participant_code")
+def test_questionnaire_tracks_true_weights_imperfectly(dataset_zip: Path, truth: dict):
+    background = load_export(dataset_zip).background.set_index("participant_code")
     true_w = {p["participant_code"]: np.array(p["w"]) for p in truth["participants"]}
     agree = []
     for code, w in true_w.items():
@@ -153,10 +148,10 @@ def test_questionnaire_tracks_true_weights_imperfectly(synthetic_zip: Path, trut
     assert 0.5 < np.mean(agree) <= 1.0
 
 
-def test_truth_is_complete_and_consistent_with_the_export(synthetic_zip: Path, truth: dict):
+def test_truth_is_complete_and_consistent_with_the_export(dataset_zip: Path, truth: dict):
     assert truth["n"] == 16
     assert len(truth["participants"]) == 16
-    tasks = load_export(synthetic_zip).task_trials
+    tasks = load_export(dataset_zip).task_trials
     for person in truth["participants"]:
         assert len(person["w"]) == 10
         assert set(person["plan_targets"]) == set(platform_info()["conditions"])
@@ -169,7 +164,7 @@ def test_truth_is_complete_and_consistent_with_the_export(synthetic_zip: Path, t
 
 def test_cluster5_worse_scenario_lowers_only_cluster5(tmp_path: Path, config):
     def means(scenario: str) -> dict[str, float]:
-        out = tmp_path / f"synthetic_{scenario}.zip"
+        out = tmp_path / f"generated_{scenario}.zip"
         truth = simulate_export(config, n=8, seed=4, out=out, scenario=scenario)
         rows = [b for p in truth["participants"] for b in p["shopping"]]
         return {
@@ -187,12 +182,12 @@ def test_cluster5_worse_scenario_lowers_only_cluster5(tmp_path: Path, config):
 
 def test_unknown_scenario_is_rejected(tmp_path: Path, config):
     with pytest.raises(ValueError, match="Unknown scenario"):
-        simulate_export(config, n=6, seed=1, out=tmp_path / "synthetic_x.zip", scenario="nope")
+        simulate_export(config, n=6, seed=1, out=tmp_path / "generated_x.zip", scenario="nope")
 
 
 def test_parameter_recovery_at_realistic_noise(tmp_path: Path, config):
     """Required by the brief: r > 0.8 on 50 comparisons. r cannot see a constant shift, so error is checked as well."""
-    out = tmp_path / "synthetic_recovery.zip"
+    out = tmp_path / "generated_recovery.zip"
     simulate_export(config, n=32, seed=1, out=out)
     report = recovery_report(out, out.with_suffix(".truth.json"), config)
     at_50 = report["by_k"][50]
@@ -208,14 +203,14 @@ def test_parameter_recovery_at_realistic_noise(tmp_path: Path, config):
     assert report["expected_consistency"]["p90"] <= 0.97
 
 
-def test_recovery_refuses_a_non_synthetic_truth_file(synthetic_zip: Path, tmp_path: Path, config):
+def test_recovery_refuses_a_file_that_is_not_ground_truth(dataset_zip: Path, tmp_path: Path, config):
     fake = tmp_path / "truth.json"
-    fake.write_text(json.dumps({"SYNTHETIC": False}))
-    with pytest.raises(ValueError, match="not SYNTHETIC"):
-        recovery_report(synthetic_zip, fake, config)
+    fake.write_text(json.dumps({"something": "else"}))
+    with pytest.raises(ValueError, match="not a ground-truth file"):
+        recovery_report(dataset_zip, fake, config)
 
 
-def test_validate_reports_real_trial_counts(synthetic_zip: Path, config):
-    data = clean(load_export(synthetic_zip), config)
+def test_validate_reports_real_trial_counts(dataset_zip: Path, config):
+    data = clean(load_export(dataset_zip), config)
     assert len(data.main) == 16 * 70
     assert len(data.repeats) == 16 * 10

@@ -9,26 +9,40 @@ import pandas as pd
 import typer
 
 from hci.clean import clean
-from hci.config import load_config
+from hci.config import Config, load_config
 from hci.io import ExportError, load_export
 from hci.model import curvature_identifiability
+
+_WITHOUT_EARLIER = typer.Option(False, help="Sensitivity: leave out participants flagged protocol = earlier-version.")
+_WITHOUT_ATTENTION = typer.Option(False, help="Sensitivity: leave out participants who missed an attention check.")
+
+
+def _config(
+    path: Path | None, without_earlier_protocol: bool = False, without_attention_failures: bool = False
+) -> Config:
+    """The config, with the sensitivity switches applied. A different config gives the run its own folder."""
+    cfg = load_config(path)
+    if without_earlier_protocol:
+        cfg.study.include_earlier_protocol = False
+    if without_attention_failures:
+        cfg.cleaning.exclude_attention_failures = True
+    return cfg
+
 
 app = typer.Typer(
     no_args_is_help=True, add_completion=False, help="Analysis pipeline for the adaptive-UI preference study."
 )
 
-_BANNER = "*** SYNTHETIC DATA: not real participants ***"
-
 
 @app.command()
 def simulate(
-    n: int = typer.Option(..., help="Number of simulated participants (the study has no fixed N)."),
+    n: int = typer.Option(..., help="Number of participants to generate (the study has no fixed N)."),
     seed: int = typer.Option(None, help="Defaults to seeds.simulate in config."),
-    out: Path = typer.Option(Path("data/synthetic_export.zip"), help="Must have SYNTHETIC in the file name."),
+    out: Path = typer.Option(Path("data/generated_export.zip")),
     scenario: str = typer.Option(None, help="Shopping-session scenario: equivalence or cluster5_worse."),
     config: Path = typer.Option(None, help="Config file. Defaults to analysis/config.yaml."),
 ) -> None:
-    """Generate a SYNTHETIC export and its ground truth."""
+    """Generate a dataset from known ground truth, plus that truth (<out>.truth.json)."""
     from hci.simulate import simulate_export
 
     cfg = load_config(config)
@@ -39,7 +53,6 @@ def simulate(
         out=out,
         scenario=scenario,
     )
-    typer.echo(_BANNER)
     typer.echo(
         f"Wrote {out} and {out.with_suffix('.truth.json')} ({truth['n']} participants, scenario {truth['scenario']})."
     )
@@ -50,9 +63,11 @@ def validate(
     export: Path = typer.Option(..., help="Export ZIP from the admin panel."),
     session_type: list[str] = typer.Option(None, help="Comparison session types to analyse. Defaults to the config."),
     config: Path = typer.Option(None),
+    without_earlier_protocol: bool = _WITHOUT_EARLIER,
+    without_attention_failures: bool = _WITHOUT_ATTENTION,
 ) -> None:
     """Load, validate and summarise an export: counts, exclusions and flags."""
-    cfg = load_config(config)
+    cfg = _config(config, without_earlier_protocol, without_attention_failures)
     if session_type:
         cfg.study.comparison_session_types = list(session_type)
     try:
@@ -60,8 +75,6 @@ def validate(
     except ExportError as e:
         typer.echo(f"INVALID EXPORT\n{e}", err=True)
         raise typer.Exit(1) from e
-    if data.synthetic:
-        typer.echo(_BANNER)
     typer.echo(f"Export: {export.name}  sha256 {data.sha256[:16]}")
     tables = {
         "participants": data.participants, "background": data.background, "comparison_trials": data.comparison_trials,
@@ -103,14 +116,13 @@ def validate(
 
 @app.command()
 def recovery(
-    export: Path = typer.Option(Path("data/synthetic_export.zip")),
+    export: Path = typer.Option(Path("data/generated_export.zip")),
     truth: Path = typer.Option(None, help="Defaults to the export's .truth.json."),
     config: Path = typer.Option(None),
 ) -> None:
-    """Parameter recovery on a SYNTHETIC export."""
+    """Parameter recovery on a generated dataset: does the model get the known weights back?"""
     from hci.recovery import recovery_report
 
-    typer.echo(_BANNER)
     report = recovery_report(export, truth or export.with_suffix(".truth.json"), load_config(config))
     typer.echo(json.dumps(report, indent=1))
 
@@ -119,13 +131,13 @@ def recovery(
 def preferences(
     export: Path = typer.Option(..., help="Export ZIP from the admin panel."),
     config: Path = typer.Option(None),
+    without_earlier_protocol: bool = _WITHOUT_EARLIER,
+    without_attention_failures: bool = _WITHOUT_ATTENTION,
 ) -> None:
     """RQ1-RQ3 from Session 1 (comparisons): consistency, learning curves, starting points and clusters."""
     from hci.preferences import run_preferences
 
-    path = run_preferences(export, load_config(config))
-    if "SYNTHETIC" in path.name:
-        typer.echo(_BANNER)
+    path = run_preferences(export, _config(config, without_earlier_protocol, without_attention_failures))
     typer.echo(f"Report: {path}")
 
 
@@ -133,14 +145,25 @@ def preferences(
 def evaluation(
     export: Path = typer.Option(..., help="Export ZIP from the admin panel."),
     config: Path = typer.Option(None),
+    without_earlier_protocol: bool = _WITHOUT_EARLIER,
+    without_attention_failures: bool = _WITHOUT_ATTENTION,
 ) -> None:
     """RQ4 from Session 2 (shopping): SUS and SEQ, task time and success, H4a contrasts, H4b equivalence, rankings."""
     from hci.evaluation import run_evaluation
 
-    path = run_evaluation(export, load_config(config))
-    if "SYNTHETIC" in path.name:
-        typer.echo(_BANNER)
+    path = run_evaluation(export, _config(config, without_earlier_protocol, without_attention_failures))
     typer.echo(f"Report: {path}")
+
+
+@app.command()
+def results(
+    export: Path = typer.Option(..., help="Export ZIP from the admin panel."),
+    config: Path = typer.Option(None),
+) -> None:
+    """results_summary.md, with its tables and figures, from the finished primary and sensitivity runs."""
+    from hci.results import write_results_summary
+
+    typer.echo(f"Results summary: {write_results_summary(export, load_config(config))}")
 
 
 @app.command()
@@ -203,8 +226,6 @@ def run_all(
 
     cfg = load_config(config)
     data = load_export(export)
-    if data.synthetic:
-        typer.echo(_BANNER)
     typer.echo(f"Preferences (RQ1-RQ3): {run_preferences(export, cfg)}")
     try:
         typer.echo(f"Evaluation (RQ4): {run_evaluation(export, cfg)}")

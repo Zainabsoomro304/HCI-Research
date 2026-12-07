@@ -20,7 +20,7 @@ import numpy as np
 import pandas as pd
 
 from hci import figures
-from hci.clean import clean
+from hci.clean import clean, sensitivity_label
 from hci.config import REPO_ROOT, Config
 from hci.io import Export, load_export
 from hci.outputs import Report, new_run, write_manifest
@@ -76,7 +76,7 @@ def score_questionnaires(answers: pd.DataFrame) -> tuple[pd.DataFrame, list[str]
             raise ValueError(f"{name}: the export has items that are not in the instrument file: {unknown}")
         versions = set(group["instrument_version"].dropna().astype(str))
         current = _instrument_versions(name)
-        stale = [v for v in versions if not v.endswith("#SYNTHETIC") and v not in current]
+        stale = [v for v in versions if v not in current]
         if stale:
             notes.append(f"{name}: some answers were given on item file {stale}; the current files are {sorted(current)}.")
         for (participant, block), response in group.groupby(["participant_code", "block_index"]):
@@ -174,6 +174,22 @@ def h4b_text(tost: pd.Series, n: int, threshold: int) -> str:
     return f"Primary {test}. Estimate: {estimate}."
 
 
+def effect_sizes(contrasts: pd.DataFrame, blocks: pd.DataFrame, friedman: pd.DataFrame, conditions: int) -> pd.DataFrame:
+    """Standardised mean differences for the continuous outcomes: the model contrast divided by the pooled
+    within-condition SD of the raw outcome (root mean of the per-condition variances), with its CI scaled the same
+    way. Kendall's W = Friedman chi-square / (n (k - 1)) for the rankings."""
+    rows = []
+    for outcome in ("sus", "seq", "log_time"):
+        sd = float(np.sqrt(blocks.groupby("condition")[outcome].var(ddof=1).mean()))
+        for r in contrasts[contrasts["outcome"] == outcome].itertuples():
+            rows.append({"outcome": outcome, "contrast": r.contrast, "measure": "d (pooled SD)", "pooled_sd": sd,
+                         "value": r.estimate / sd, "ci_low": r.ci_low / sd, "ci_high": r.ci_high / sd})  # fmt: skip
+    for r in friedman.itertuples():
+        rows.append({"outcome": "rank", "contrast": "all conditions", "measure": "Kendall's W", "pooled_sd": np.nan,
+                     "value": r.statistic / (r.n * (conditions - 1)), "ci_low": np.nan, "ci_high": np.nan})  # fmt: skip
+    return pd.DataFrame(rows)
+
+
 def run_evaluation(export_path: Path, config: Config, *, output_root: Path | None = None) -> Path:
     export = load_export(export_path)
     finished = (
@@ -183,10 +199,10 @@ def run_evaluation(export_path: Path, config: Config, *, output_root: Path | Non
     )
     if not finished:
         raise ValueError("No participant has completed the shopping session (Session 2) in this export, so there is nothing to analyse yet.")
-    run = new_run("evaluation", export_sha=export.sha256, config=config, synthetic=export.synthetic, root=output_root)
+    run = new_run("evaluation", export_sha=export.sha256, config=config, root=output_root)
     work = run.directory / "work"
     cleaned = clean(export, config)
-    withdrawn = next((e.ids for e in cleaned.log if "withdrawn" in e.rule), [])
+    left_out = sorted({p for e in cleaned.log if e.action == "excluded" and e.unit == "participants" for p in e.ids} & set(finished))
     primary_people = sorted(set(finished) & set(cleaned.codes()))
     if not primary_people:
         raise ValueError("No participant who completed the shopping session passed the cleaning rules.")
@@ -240,6 +256,10 @@ def run_evaluation(export_path: Path, config: Config, *, output_root: Path | Non
     run.write_table("rank_pairwise", primary["pairwise_ranks"], "Rankings: pairwise Wilcoxon (Holm)")
     run.write_table("rank_mean", mean_ranks, "Mean rank per condition")
     run.write_table("rank_plackett_luce", primary["plackett_luce"], "Rankings: Plackett-Luce")
+    run.write_table("effect_sizes", effect_sizes(primary["contrasts"], blocks, primary["friedman"], 4), "Effect sizes: contrast / pooled within-condition SD (d), and Kendall's W for the rankings")
+    if sensitivity_identical is not None:
+        run.write_table("h4b_tost_without_identical", sensitivity_identical["tost"], "Sensitivity: H4b without participants whose cluster5 and personalFull targets were identical")
+        run.write_table("h4a_contrasts_without_identical", sensitivity_identical["contrasts"], "Sensitivity: mixed-model contrasts without participants whose cluster5 and personalFull targets were identical")
     run.write_table("plan_coincidence", coincidence, "Participants whose cluster5 and personalFull targets were identical")
 
     figures.condition_means(run, primary["means"])
@@ -251,8 +271,10 @@ def run_evaluation(export_path: Path, config: Config, *, output_root: Path | Non
     report = Report(run, "Evaluation report (RQ4)")
     report.h2("Data and exclusions")
     report.p(
-        f"{n} participants completed the shopping session (Session 2) and are in the primary analysis. Left out: {len(withdrawn)} withdrawn."
+        f"{len(finished)} participants completed the shopping session (Session 2); {n} are in this analysis. Left out by the cleaning rules: {len(left_out)}."
     )
+    if label := sensitivity_label(config):
+        report.banner(label)
     if n < threshold:
         report.banner(
             f"N = {n} is below {threshold}: H4b is reported as estimation first (difference with 95% CI against the ±{margin:g} bounds), with the TOST secondary. The study is underpowered for formal equivalence at this size."

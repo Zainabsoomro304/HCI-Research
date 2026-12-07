@@ -19,7 +19,21 @@ import pandas as pd
 from hci.encoding import encode
 from hci.platform import platform_info
 
-SYNTHETIC_MARKER = "SYNTHETIC.txt"
+# Administrative columns of the website export that the analysis does not use. The analysis dataset leaves them out;
+# if a raw website export still has them, the loader drops them, so both load into the same tables.
+NOT_ANALYSED: dict[str, tuple[str, ...]] = {
+    "participants.csv": ("legacy_code", "completion_code", "is_simulated", "notes", "created_at"),
+    "plans.csv": ("is_simulated",),
+}
+
+
+def analysis_tables() -> dict[str, list[str]]:
+    """Every table's columns as the analysis reads them: the platform's columns minus NOT_ANALYSED."""
+    return {
+        file: [c for c in columns if c not in NOT_ANALYSED.get(file, ())]
+        for file, columns in platform_info()["tables"].items()
+    }
+
 
 _BOOL = {
     "is_practice",
@@ -27,7 +41,6 @@ _BOOL = {
     "is_attention_check",
     "within_budget",
     "reverse_coded",
-    "is_simulated",
     "flag_agent_mismatch",
     "flag_late",
 }
@@ -80,7 +93,6 @@ class Export:
     admin_actions: pd.DataFrame
     frozen_model: dict[str, Any]
     codebook: str
-    synthetic: bool
     path: Path
     sha256: str
 
@@ -168,7 +180,7 @@ def load_export(path: Path | str) -> Export:
         raise ExportError(f"Export not found: {path}")
     data = path.read_bytes()
     tables: dict[str, pd.DataFrame] = {}
-    schema: dict[str, list[str]] = platform_info()["tables"]
+    schema = analysis_tables()
     try:
         archive = zipfile.ZipFile(io.BytesIO(data))
     except zipfile.BadZipFile as e:
@@ -181,15 +193,13 @@ def load_export(path: Path | str) -> Export:
         for file, expected in schema.items():
             with archive.open(file) as f:
                 df = pd.read_csv(f, dtype=str, keep_default_na=False, encoding="utf-8")
+            df = df.drop(columns=[c for c in NOT_ANALYSED.get(file, ()) if c in df.columns])
             _check_columns(file, list(df.columns), expected)
             df = _coerce(file, df)
             _check_domains(file, df)
             tables[file] = df
         codebook = archive.read("codebook.md").decode("utf-8")
         frozen_model = json.loads(archive.read("frozen_model.json").decode("utf-8"))
-        # Simulated participants make the whole export synthetic, whatever else it contains.
-        simulated = tables["participants.csv"]["is_simulated"].fillna(False).astype(bool).any()
-        synthetic = SYNTHETIC_MARKER in names or bool(simulated)
     _check_trials(tables["comparison_trials.csv"])
     return Export(
         participants=tables["participants.csv"],
@@ -204,7 +214,6 @@ def load_export(path: Path | str) -> Export:
         admin_actions=tables["admin_actions.csv"],
         frozen_model=frozen_model,
         codebook=codebook,
-        synthetic=synthetic,
         path=path,
         sha256=hashlib.sha256(data).hexdigest(),
     )

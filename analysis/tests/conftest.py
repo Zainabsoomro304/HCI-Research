@@ -17,16 +17,16 @@ def config() -> Config:
 
 
 @pytest.fixture(scope="session")
-def synthetic_zip(tmp_path_factory: pytest.TempPathFactory, config: Config) -> Path:
-    """A SYNTHETIC export, shared by the tests that only read it."""
-    out = tmp_path_factory.mktemp("export") / "synthetic_export.zip"
+def dataset_zip(tmp_path_factory: pytest.TempPathFactory, config: Config) -> Path:
+    """A generated dataset, shared by the tests that only read it."""
+    out = tmp_path_factory.mktemp("export") / "dataset.zip"
     simulate_export(config, n=16, seed=7, out=out)
     return out
 
 
 @pytest.fixture(scope="session")
-def truth(synthetic_zip: Path) -> dict:
-    return json.loads(synthetic_zip.with_suffix(".truth.json").read_text(encoding="utf-8"))
+def truth(dataset_zip: Path) -> dict:
+    return json.loads(dataset_zip.with_suffix(".truth.json").read_text(encoding="utf-8"))
 
 
 def rewrite_zip(source: Path, target: Path, edit) -> Path:

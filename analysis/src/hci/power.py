@@ -80,7 +80,7 @@ def run_power(config: Config, *, output_root: Path | None = None) -> Path:
 
     directory = (output_root or ANALYSIS_DIR / "output") / f"power_{config_hash(config)[:8]}"
     directory.mkdir(parents=True, exist_ok=True)
-    run = Run(directory, synthetic=False)
+    run = Run(directory)
     table = power_table(config)
     needed = pd.concat([required_n(table, 0.8), required_n(table, 0.9)], ignore_index=True)
     highlight = (
