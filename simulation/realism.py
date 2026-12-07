@@ -29,6 +29,11 @@ def q(s: pd.Series, digits: int = 1) -> str:
     )
 
 
+def flagged(s: pd.Series) -> pd.Series:
+    """A flag column is set when it is non-empty and not 0/false (some hold the plan names they apply to)."""
+    return s.notna() & ~s.astype(str).str.strip().str.lower().isin(["", "0", "false", "nan"])
+
+
 def main() -> None:
     z = zipfile.ZipFile(sys.argv[1])
     state = json.load(open(sys.argv[2], encoding="utf-8")) if len(sys.argv) > 2 else None
@@ -102,9 +107,9 @@ def main() -> None:
     tasks["min"] = tasks.duration_ms / 60000
     out += [
         "## Shopping tasks",
-        f"- Task duration (min, main tasks): {q(tasks.loc[tasks.block_index > 0, 'min'] if 'block_index' in tasks else tasks['min'], 2)}",
-        f"- Items found: {tasks.required_items_found.value_counts().sort_index().to_dict()}",
-        f"- Within budget: {tasks.within_budget.mean():.0%}",
+        f"- Task duration (min, main tasks): {q(tasks.loc[tasks.block_index >= 0, 'min'], 2)}",
+        f"- Items found (main tasks, of 6): {tasks[tasks.block_index >= 0].required_items_found.value_counts().sort_index().to_dict()}",
+        f"- Within budget (main tasks): {tasks[tasks.block_index >= 0].within_budget.mean():.0%}",
         "",
     ]
     if state:
@@ -132,7 +137,7 @@ def main() -> None:
 
     fm = json.loads(z.read("frozen_model.json"))
     out += ["## Freeze: clusters", ""]
-    cl = fm.get("clusterReport") or fm.get("cluster_report") or {}
+    cl = fm.get("clusters") or {}
     out.append("```")
     out.append(json.dumps({k: v for k, v in cl.items() if k not in ("assignments", "members")}, indent=1)[:3000])
     out.append("```")
@@ -144,7 +149,9 @@ def main() -> None:
         f"- Cluster sizes: {p.assigned_cluster.value_counts().sort_index().to_dict()}",
         f"- cluster5 target differs from global target: {(p.target_cluster5 != p.target_global).sum()} of {len(p)}",
         f"- cluster5 target differs from personalFull target: {(p.target_cluster5 != p.target_personalFull).sum()} of {len(p)}",
-        f"- Flags: identical targets {int(p.flag_identical_targets.sum())}, near tie {int(p.flag_near_tie.sum())}, equals global {int(p.flag_equals_global.sum())}",
+        "- Flags (participants with the flag set): "
+        + ", ".join(f"{c.removeprefix('flag_')} {int(flagged(p[c]).sum())}" for c in p.columns if c.startswith("flag_")),
+        f"- Near-tie flags by plan: {p.flag_near_tie.fillna('').astype(str).str.split().explode().value_counts().to_dict()}",
         "",
     ]
     print("\n".join(out))

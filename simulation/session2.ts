@@ -565,9 +565,22 @@ async function fixOverspend(c: TaskCtx, task: TaskDef) {
     c.errors.push("over budget, no cheaper swap");
     return;
   }
-  await h.click(byLabel(page, t("shop.removeItem", { name: productName(swap.p, lang) })));
+  // The wheel scrolls whatever is under the pointer: rest it over the basket list first, so a "Remove" button lower
+  // down the list is scrolled into view inside the drawer (not the page behind it).
+  const drawer = byLabel(page, t("shop.basketTitle"));
+  const db = await drawer.boundingBox();
+  if (db) await h.moveTo(db.x + db.width * h.rng.uniform(0.3, 0.7), db.y + db.height * h.rng.uniform(0.35, 0.6));
+  const removeBtn = byLabel(page, t("shop.removeItem", { name: productName(swap.p, lang) }));
+  await h.click(removeBtn);
   await h.pause(500);
+  // Only go and fetch the cheaper one if the expensive one really left the basket.
+  const removed = (await removeBtn.count()) === 0;
   await closeCart(c);
+  if (!removed) {
+    c.errors.push(`could not remove ${swap.p.id}; left over budget`);
+    log.info("swap abandoned: remove did not take effect", { from: swap.p.id });
+    return;
+  }
   await goToCategory(c, swap.cheaper.category);
   const card = page.locator(`article[data-product-id="${swap.cheaper.id}"]`);
   await h.bringIntoView(card);

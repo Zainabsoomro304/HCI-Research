@@ -261,6 +261,7 @@ def run_evaluation(export_path: Path, config: Config, *, output_root: Path | Non
         run.write_table("h4b_tost_without_identical", sensitivity_identical["tost"], "Sensitivity: H4b without participants whose cluster5 and personalFull targets were identical")
         run.write_table("h4a_contrasts_without_identical", sensitivity_identical["contrasts"], "Sensitivity: mixed-model contrasts without participants whose cluster5 and personalFull targets were identical")
     run.write_table("plan_coincidence", coincidence, "Participants whose cluster5 and personalFull targets were identical")
+    run.write_table("model_status", primary["status"], "Mixed-model fit status per outcome (singular fits and warnings)")
 
     figures.condition_means(run, primary["means"])
     figures.equivalence_estimate(run, primary["tost"], margin)

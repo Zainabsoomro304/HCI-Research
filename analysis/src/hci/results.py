@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from hci.clustering import cluster_rule
 from hci.config import ANALYSIS_DIR, Config, config_hash
 from hci.io import load_export
 from hci.outputs import Run, new_run
@@ -168,6 +169,21 @@ def write_results_summary(export_path: Path, config: Config, *, root: Path | Non
     run.write_table("rq2_rq3_contrasts", rq2, "RQ2 and RQ3: contrasts of held-out accuracy (log odds), Holm within k")
     clusters = table(pref, "clusters")
     n_clusters = int(clusters["k"].iloc[0])
+    cluster_rows = [{"clustering": "analysis (leave-one-out pool)", "k": n_clusters, "sizes": clusters["sizes"].iloc[0],
+                     "silhouette": f3(clusters["silhouette"].iloc[0]), "stability_ari_mean": f3(clusters["stability_ari_mean"].iloc[0]),
+                     "stability_ari_95ci": f"{f3(clusters['stability_ari_low'].iloc[0])} to {f3(clusters['stability_ari_high'].iloc[0])}"}]
+    freeze_path = pref / "tables" / "freeze_clusters.csv"
+    if freeze_path.exists():
+        fz = pd.read_csv(freeze_path).iloc[0]
+        cluster_rows.append({"clustering": "Freeze & generate (behind the Session 2 plans)", "k": int(fz["k"]), "sizes": fz["sizes"],
+                             "silhouette": f3(fz["silhouette"]), "stability_ari_mean": f3(fz["stability_ari_mean"]),
+                             "stability_ari_95ci": f"{f3(fz['stability_ari_low'])} to {f3(fz['stability_ari_high'])}"})
+    run.write_table("clusters", pd.DataFrame(cluster_rows), "Clusters: number, sizes, silhouette and bootstrap stability (adjusted Rand index)")
+    cluster_lines = [cluster_rule(config)] + [
+        f"- {r['clustering']}: {r['k']} cluster(s) of {r['sizes']} people, silhouette {r['silhouette']}, "
+        f"bootstrap stability (adjusted Rand index) mean {r['stability_ari_mean']}, 95% interval {r['stability_ari_95ci']} (`clusters`)."
+        for r in cluster_rows
+    ]
 
     # RQ4.
     h4a = table(ev, "h4a_contrasts")
@@ -251,6 +267,10 @@ def write_results_summary(export_path: Path, config: Config, *, root: Path | Non
         + "; ".join(f"{r.rule}: {int(r.count)} {r.unit} {r.action}" for r in exclusions.itertuples())
         + ".",
         "",
+        "## Clusters",
+        "",
+        *cluster_lines,
+        "",
         "## Reporting rule",
         "",
         (
@@ -304,10 +324,19 @@ def write_results_summary(export_path: Path, config: Config, *, root: Path | Non
             )
             + "."
         )
-    lines.append(
-        "- The task-success model did not converge cleanly (singular Hessian); its estimates are not interpretable, "
-        "and the raw success rates are in `rq4_descriptives`."
-    )
+    status_path = ev / "tables" / "model_status.csv"
+    if status_path.exists():
+        status = pd.read_csv(status_path).set_index("outcome")
+        for outcome, label in (("sus", "SUS"), ("seq", "SEQ"), ("log_time", "log task time"), ("success", "task-success")):
+            if outcome not in status.index:
+                continue
+            row = status.loc[outcome]
+            warn = "" if pd.isna(row.get("warnings")) else str(row.get("warnings")).strip()
+            if str(row.get("singular")).lower() == "true" or warn:
+                lines.append(
+                    f"- The {label} model did not fit cleanly ({warn or 'singular fit'}); its estimates are not "
+                    "interpretable, and the raw rates are in `rq4_descriptives`."
+                )
     lines += [
         "- Answer: "
         + (
@@ -394,7 +423,7 @@ def write_results_summary(export_path: Path, config: Config, *, root: Path | Non
     ]
     if n_clusters == 1:
         lines.append(
-            "- Answer (RQ3): no 2- or 3-cluster solution kept at least 6 people per cluster, so both cluster starts equal "
+            "- Answer (RQ3): the cluster rule allowed only 1 cluster, so both cluster starts equal "
             "the global start and the choice vs questionnaire contrast is 0.000 at every k; H3 cannot be tested in this sample."
         )
     else:
@@ -409,8 +438,12 @@ def write_results_summary(export_path: Path, config: Config, *, root: Path | Non
         "",
         "### Sensitivity analysis not in the preregistration: without attention-check failures",
         "",
-        f"- Left out: {excluded_att} (missed one of the 2 attention checks in the early sessions); "
-        f"N = {att['n_session1']} (Session 1) and {att['n_session2']} (Session 2) (`sensitivity`).",
+        (
+            f"- Left out: {excluded_att} (missed one of the 2 attention checks in the early sessions); "
+            if excluded_att
+            else "- No one is left out: no participant in this dataset failed an attention check, so this run equals the primary analysis; "
+        )
+        + f"N = {att['n_session1']} (Session 1) and {att['n_session2']} (Session 2) (`sensitivity`).",
         f"- H4b: {att['h4b_estimate_ci95']} SUS points, TOST p = {att['h4b_p_tost']}. "
         f"SUS vs static: global {att['sus_global_minus_static']}, cluster5 {att['sus_cluster5_minus_static']}, "
         f"personalFull {att['sus_personalFull_minus_static']}.",
