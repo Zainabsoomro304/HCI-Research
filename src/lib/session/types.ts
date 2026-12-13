@@ -34,7 +34,7 @@ export interface ComparisonState {
   participantCode?: string;
 }
 
-/** The three consent statements; every one must be ticked (information sheet, agreement, age 40 or over). */
+/** The three consent statements; every one must be ticked (information sheet, agreement, age 50 or over). */
 export const CONSENT_CONFIRMATIONS = ["readInformation", "agree", "ageEligible"] as const;
 export const ConsentConfirmationsSchema = z.object({ readInformation: z.literal(true), agree: z.literal(true), ageEligible: z.literal(true) });
 

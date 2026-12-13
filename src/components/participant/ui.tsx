@@ -11,7 +11,7 @@ export const LangContext = createContext<Lang>("en");
 export const useLang = () => useContext(LangContext);
 
 /**
- * Study screens never vary with the experimental settings. They are sized for readers aged 40+: body text 18 px in
+ * Study screens never vary with the experimental settings. They are sized for readers aged 50+: body text 18 px in
  * English and 20 px in Urdu (Nastaliq, with a tall line), large high-contrast buttons, one idea per sentence.
  * Every size inside is relative (em) to this base.
  */

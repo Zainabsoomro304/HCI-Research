@@ -193,7 +193,7 @@ def test_parameter_recovery_at_realistic_noise(tmp_path: Path, config):
     at_50 = report["by_k"][50]
     assert at_50["mean_person_r"] > 0.8
     assert at_50["median_person_r"] > 0.8
-    # Pooled over people the correlation was 0.80 with 8 features; with 10 features and the milder 40+ profiles it is
+    # Pooled over people the correlation was 0.80 with 8 features; with 10 features and the milder 50+ profiles it is
     # 0.796 for this seed. The brief's requirement is per person (above), so the pooled check allows 0.75.
     assert at_50["pooled_r"] > 0.75
     assert report["by_k"][70]["mean_person_r"] >= report["by_k"][5]["mean_person_r"]

@@ -67,7 +67,7 @@ export const TABLES: TableDef[] = [
       { name: "participant_code", description: "Participant code." },
       { name: "session_type", description: "Always comparison (Session 1)." },
       { name: "submitted_at", description: "Server time of submission." },
-      { name: "age", description: "Age in years. Participants must be MIN_AGE (40) or older; younger people are screened out." },
+      { name: "age", description: "Age in years. Participants must be MIN_AGE (50) or older; younger people are screened out." },
       { name: "gender", description: "woman / man / preferNot." },
       { name: "occupation", description: "employed / selfEmployed / homemaker / retired / notWorking / other." },
       { name: "occupationOther", description: "Unused (kept empty)." },

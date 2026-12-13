@@ -6,7 +6,7 @@ Please read this page carefully. You can ask us questions at any time.
 
 We are studying online shops that can change how they look to suit each person. For example, a shop could show bigger text, or labels next to its buttons.
 
-We want to find out what people aged 40 and over prefer, and whether a shop can learn this from a few of their choices.
+We want to find out what people aged 50 and over prefer, and whether a shop can learn this from a few of their choices.
 
 This study is part of the course {{courseName}} at {{university}}. It is supervised by {{supervisorName}}.
 

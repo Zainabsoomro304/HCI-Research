@@ -88,7 +88,7 @@ export const MIN_VIEWPORT_WIDTH = 768;
 export const SIDE_BY_SIDE_MIN_WIDTH = 1000;
 
 /** Target group: adults aged MIN_AGE or over. Younger people see a polite "not eligible" screen. */
-export const MIN_AGE = 40;
+export const MIN_AGE = 50;
 
 /** Expected session lengths in minutes, shown to participants (information sheet, instructions, shopping welcome). */
 export const EXPECTED_MINUTES = { comparison: 45, shopping: 60 } as const;

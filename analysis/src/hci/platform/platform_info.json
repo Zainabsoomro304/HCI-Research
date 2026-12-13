@@ -269,7 +269,7 @@
     "en",
     "ur"
   ],
-  "minAge": 40,
+  "minAge": 50,
   "design": {
     "mainTrials": 70,
     "repeatTrials": 10,

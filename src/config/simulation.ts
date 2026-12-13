@@ -3,7 +3,7 @@ export const SIMULATION = {
   /**
    * Weights in logit units, one row per latent cluster. Feature order (vs the base level):
    * textSize large, xlarge | targetSize large | buttonStyle outlined, raised | iconLabels iconText | contrast high |
-   * layout grid2, list | guidance hints. Plausible for adults aged 40+: many lean toward larger text and targets,
+   * layout grid2, list | guidance hints. Plausible for adults aged 50+: many lean toward larger text and targets,
    * labels and hints, with real variation and one cluster that prefers a familiar, compact shop.
    */
   clusterMeans: [
@@ -16,7 +16,7 @@ export const SIMULATION = {
   decisivenessLogSd: 0.5,
   sideBias: 0.2,
   urduShare: 0.5,
-  ageMin: 40,
+  ageMin: 50,
   ageMax: 78,
   busyGamma: -0.1,
   lapseMax: 0.08,

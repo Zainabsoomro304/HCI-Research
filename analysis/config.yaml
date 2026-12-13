@@ -29,7 +29,7 @@ cleaning:
   exclude_attention_failures: false
 
 model:
-  # Linear busyness is removed: numChangedSettings is the exact sum of the 8 dummies, so a linear term cannot be
+  # Linear busyness is removed: numChangedSettings is the exact sum of the 10 dummies, so a linear term cannot be
   # separated from w. "auto" adds the curvature term (busy - 3)^2 only if the design supports it.
   curvature: auto                     # auto | on | off
   curvature_max_vif: 10.0
@@ -90,7 +90,7 @@ plans:
 
 simulate:
   urdu_share: 0.5                     # share of participants doing the study in Urdu
-  age_min: 40                         # eligibility: 40 and over
+  age_min: 50                         # eligibility: 50 and over
   age_max: 78
   cluster_probs: [0.34, 0.33, 0.33]
   # Weights in logit units. Feature order: textSize.large textSize.xlarge targetSize.large buttonStyle.outlined

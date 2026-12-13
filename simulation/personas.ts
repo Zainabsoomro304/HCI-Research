@@ -136,7 +136,7 @@ function makePersona(i: number, lang: "en" | "ur", group: Group, quality: Qualit
   const r = rng.child(`persona-${i}`);
   // ---- background ----
   // Ages 42-74, most in their 50s and 60s.
-  const age = Math.round(clamp(r.weighted([r.uniform(42, 50), r.uniform(50, 60), r.uniform(60, 68), r.uniform(68, 74)], [2, 5, 5, 2]), 42, 74));
+  const age = Math.round(clamp(r.weighted([r.uniform(50, 54), r.uniform(54, 60), r.uniform(60, 68), r.uniform(68, 74)], [2, 5, 5, 2]), 50, 74));
   const techConfidence = Math.round(clamp(r.normal(4.2 - 0.03 * (age - 58), 1.2), 1, 7));
   const gender = r.weighted(["woman", "man", "preferNot"] as const, [0.49, 0.47, 0.04]);
   const occupation =

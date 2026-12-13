@@ -1,8 +1,8 @@
 # Adaptive-UI preference study platform
 
-Web platform for an HCI study on adaptive user interfaces for adults aged 40 and over, set in a Pakistani online grocery shop (**Ghar Ka Sauda / گھر کا سودا**), in English or Urdu:
+Web platform for an HCI study on adaptive user interfaces for adults aged 50 and over, set in a Pakistani online grocery shop (**Ghar Ka Sauda / گھر کا سودا**), in English or Urdu:
 
-- **Session 1 – comparisons** (online or in person, laptop or tablet, about 45 min) – language choice, information sheet and consent (three boxes), eligibility (age 40+), background questionnaire, instructions, 2 practice + 80 pairwise clip comparisons (70 unique pairs, 10 side-swapped repeats; no attention checks), end screen ("we will contact you for the second session").
+- **Session 1 – comparisons** (online or in person, laptop or tablet, about 45 min) – language choice, information sheet and consent (three boxes), eligibility (age 50+), background questionnaire, instructions, 2 practice + 80 pairwise clip comparisons (70 unique pairs, 10 side-swapped repeats; no attention checks), end screen ("we will contact you for the second session").
 - **Prepare shopping sessions** (admin) – once every non-withdrawn participant has finished Session 1: Freeze models & generate plans (leave-one-out models, value-iteration agent, 2–4 changed settings).
 - **Session 2 – shopping** (in person on the lab laptop, about 60 min) – consent re-confirmation, practice task, 4 grocery shopping tasks in adapted shops with the SEQ and the SUS after each, final ranking.
 - **Analysis** – Python/R pipeline in [analysis/](analysis/): `hci preferences` (RQ1–RQ3, Session 1) and `hci evaluation` (RQ4, Session 2).
@@ -129,7 +129,7 @@ Texts: `content/strings.en.json` and `content/strings.ur.json` (identical keys, 
 
 ### Session 1 (comparisons)
 
-Flow: language → information sheet and consent (all three boxes: "I have read and understood the information", "I agree to take part", "I am 40 years or older") → background questionnaire (age first: anyone under 40 sees a polite "not eligible" page; only the age and the screening result are kept and the participant is marked withdrawn) → instructions → 2 practice trials → 80 trials with breaks after trials 27 and 54 → end ("we will contact you to arrange the second session", with the participant code). Expected length: about 45 minutes (`EXPECTED_MINUTES` in `src/config/study.ts`, shown on the instructions page). Every choice is saved immediately with retries, events are batched every 2 s, and reopening the link resumes exactly where the participant stopped.
+Flow: language → information sheet and consent (all three boxes: "I have read and understood the information", "I agree to take part", "I am 50 years or older") → background questionnaire (age first: anyone under 50 sees a polite "not eligible" page; only the age and the screening result are kept and the participant is marked withdrawn) → instructions → 2 practice trials → 80 trials with breaks after trials 27 and 54 → end ("we will contact you to arrange the second session", with the participant code). Expected length: about 45 minutes (`EXPECTED_MINUTES` in `src/config/study.ts`, shown on the instructions page). Every choice is saved immediately with retries, events are batched every 2 s, and reopening the link resumes exactly where the participant stopped.
 
 Study screens use large text (≥ 18 px Latin, ≥ 20 px Urdu), large buttons and short sentences; they never vary with the interface settings. Tablets in landscape work: from 1000 px wide the two clips are side by side, from 768 px stacked; phones (< 768 px) get a "please use a bigger screen" message. For participants less used to computers, Session 1 can also be done in person on the lab laptop.
 
@@ -162,7 +162,7 @@ Open **Prepare shopping sessions** (`/admin/prepare`). It shows who has finished
 
 ### Rehearsing with simulated participants
 
-Set `ALLOW_TEST_TOOLS=true` on a local or pilot deployment, **never on the study deployment**. A TEST MODE banner appears and Prepare shopping sessions gains test tools: create simulated `P-Sxxx` participants (aged 40–78, with a chosen share doing the study in Urdu and plausible older-adult preference profiles), simulate their Session 1 and Session 2 (including SUS and SEQ answers that follow each person's preferences) through the real session code, and do your own sessions alongside them. With the setting off, simulated participants can't be created and freezing refuses to run if any exist. Exports leave them out unless you tick the option.
+Set `ALLOW_TEST_TOOLS=true` on a local or pilot deployment, **never on the study deployment**. A TEST MODE banner appears and Prepare shopping sessions gains test tools: create simulated `P-Sxxx` participants (aged 50–78, with a chosen share doing the study in Urdu and plausible older-adult preference profiles), simulate their Session 1 and Session 2 (including SUS and SEQ answers that follow each person's preferences) through the real session code, and do your own sessions alongside them. With the setting off, simulated participants can't be created and freezing refuses to run if any exist. Exports leave them out unless you tick the option.
 
 ### Session 2 (shopping, in person)
 
@@ -210,7 +210,7 @@ Participants recorded before the one-group design keep every answer, choice, tim
 | `frozen_model.json` | The active frozen model |
 | `events.csv` | All interaction events |
 
-Screening questionnaires (people under 40) are stored as a `screening` record with only the age and `eligible: false`.
+Screening questionnaires (people under 50) are stored as a `screening` record with only the age and `eligible: false`.
 
 ---
 

@@ -31,7 +31,7 @@ test("a scripted participant completes a full comparison session", async ({ page
   await expect.poll(() => prisma.event.count({ where: { sessionId: session!.id, type: "trial_shown" } })).toBeGreaterThanOrEqual(82);
 });
 
-test("someone under 40 sees a polite not-eligible page and only the screening result is kept", async ({ page }) => {
+test("someone under 50 sees a polite not-eligible page and only the screening result is kept", async ({ page }) => {
   const p = await newParticipant();
   const token = p.sessions.find((s) => s.type === "comparison")!.token;
   await page.goto(`/s/${token}`);

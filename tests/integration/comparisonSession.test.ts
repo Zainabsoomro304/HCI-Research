@@ -205,32 +205,32 @@ describe("comparison session (Session 1)", () => {
   });
 });
 
-describe("eligibility screening (age 40+)", () => {
-  it("rejects a background under 40, and screen_out ends the session with only a screening record", async () => {
+describe("eligibility screening (age 50+)", () => {
+  it("rejects a background under 50, and screen_out ends the session with only a screening record", async () => {
     const [p] = await createParticipants({ count: 1 });
     const token = p!.sessions.find((s) => s.type === "comparison")!.token;
     await act(token, { type: "language", lang: "en" });
     await act(token, { type: "consent", agreed: true, hash: loadConsent("en").hash, confirmations: CONFIRMED, clientTs: Date.now() });
-    await expect(act(token, { type: "background", answers: { ...background, age: 39 }, clientTs: Date.now() })).rejects.toBeInstanceOf(ActionError);
-    await expect(act(token, { type: "screen_out", age: 45, clientTs: Date.now() })).rejects.toBeInstanceOf(ActionError);
-    const st = await act(token, { type: "screen_out", age: 39, clientTs: Date.now() });
+    await expect(act(token, { type: "background", answers: { ...background, age: 49 }, clientTs: Date.now() })).rejects.toBeInstanceOf(ActionError);
+    await expect(act(token, { type: "screen_out", age: 55, clientTs: Date.now() })).rejects.toBeInstanceOf(ActionError);
+    const st = await act(token, { type: "screen_out", age: 49, clientTs: Date.now() });
     expect(st.step).toBe("ineligible");
     const participant = await prisma.participant.findUnique({ where: { id: p!.id } });
     expect(participant!.withdrawnAt).not.toBeNull();
-    expect(participant!.withdrawnReason).toMatch(/Screened out: age 39/);
+    expect(participant!.withdrawnReason).toMatch(/Screened out: age 49/);
     const responses = await prisma.questionnaireResponse.findMany({ where: { participantId: p!.id } });
     expect(responses.map((r) => r.instrument)).toEqual(["screening"]);
-    expect(responses[0]!.responses).toEqual({ age: 39, eligible: false });
+    expect(responses[0]!.responses).toEqual({ age: 49, eligible: false });
     expect(await prisma.comparisonTrial.count({ where: { session: { token }, choice: { not: null } } })).toBe(0);
     await expect(act(token, { type: "background", answers: background, clientTs: Date.now() })).rejects.toBeInstanceOf(ActionError);
   });
 
-  it("accepts exactly 40", async () => {
+  it("accepts exactly 50", async () => {
     const [p] = await createParticipants({ count: 1 });
     const token = p!.sessions.find((s) => s.type === "comparison")!.token;
     await act(token, { type: "language", lang: "en" });
     await act(token, { type: "consent", agreed: true, hash: loadConsent("en").hash, confirmations: CONFIRMED, clientTs: Date.now() });
-    const st = await act(token, { type: "background", answers: { ...background, age: 40 }, clientTs: Date.now() });
+    const st = await act(token, { type: "background", answers: { ...background, age: 50 }, clientTs: Date.now() });
     expect(st.step).toBe("instructions");
   });
 });
