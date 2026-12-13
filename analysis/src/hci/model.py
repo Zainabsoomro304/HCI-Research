@@ -2,10 +2,10 @@
 
     P(choose left) = sigmoid( w . (x_left - x_right) + beta_side + kappa . (curv_left - curv_right) )
 
-w holds the person's 8 preference weights. beta_side (left-position bias) and kappa (optional busyness curvature) are
+w holds the person's 10 preference weights. beta_side (left-position bias) and kappa (optional busyness curvature) are
 fixed global nuisance terms. Configs are scored with w . x only.
 
-Linear busyness is deliberately absent. numChangedSettings is the exact sum of the 8 dummies, so a term
+Linear busyness is deliberately absent. numChangedSettings is the exact sum of the 10 dummies, so a term
 gamma . (busy_left - busy_right) has the same effect on every choice as adding gamma to every weight: the data cannot
 tell them apart. Consequently w includes any general liking for more or less change, and `hci` reports how much
 adaptation targets move across a range of gamma values. Curvature, curv = (busy - 3)^2, is not a linear function of the

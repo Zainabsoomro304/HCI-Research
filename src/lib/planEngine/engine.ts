@@ -48,7 +48,7 @@ export interface ParticipantModels {
   cluster5W: number[];
   personalW: number[];
   targets: Record<Condition, string>;
-  /** The target the 108-config search would pick if not limited to 2-4 changes. */
+  /** The target the 432-config search would pick if not limited to 2-4 changes. */
   unrestrictedPersonalTarget: string;
   agent: { matches: boolean; mismatches: string[]; pathLengths: Record<string, number> };
   flags: {

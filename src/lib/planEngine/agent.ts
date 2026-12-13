@@ -1,8 +1,8 @@
 /**
  * The RL agent: it solves the adaptation MDP exactly by value iteration.
  *
- *   State: the current config (108 states).
- *   Actions: set one setting to one of its levels (13), or stop (1), for 14 in total.
+ *   State: the current config (432 states).
+ *   Actions: set one setting to one of its levels (17), or stop (1), for 18 in total.
  *   Reward: the score gain w . (x_new - x_old), minus a small cost per step.
  *   Episode: starts at the base config, at most `horizon` steps, and may only stop in an allowed config.
  *
