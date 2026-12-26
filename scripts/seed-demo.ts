@@ -31,7 +31,7 @@ async function act(token: string, body: unknown) {
 function background(r: Rng) {
   const pick = (k: (typeof SETTING_KEYS)[number]) => r.pick([...SETTING_LEVELS[k], "noPreference"]);
   return {
-    age: r.int(40, 78),
+    age: r.int(50, 78),
     gender: r.pick(["woman", "man", "preferNot"]),
     occupation: r.pick(["employed", "selfEmployed", "homemaker", "retired"]),
     csOrIt: r.next() < 0.2 ? "yes" : "no",

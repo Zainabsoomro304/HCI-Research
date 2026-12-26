@@ -46,7 +46,7 @@ export const TABLES: TableDef[] = [
       { name: "condition_row", description: "Row of the condition Latin square used in the shopping session (0-3)." },
       { name: "task_row", description: "Row of the task Latin square used in the shopping session (0-3)." },
       { name: "completion_code", description: "Completion code shown by the earlier version of the platform (empty for current participants, who see their participant code instead)." },
-      { name: "is_simulated", description: "1 for simulated participants from the test tools. Left out of exports by default." },
+      { name: "is_simulated", description: "1 for simulated participants. Left out of exports by default." },
       { name: "withdrawn_at", description: "When the participant was marked as withdrawn (empty if not)." },
       { name: "withdrawn_reason", description: "Reason recorded when the participant was marked as withdrawn." },
       { name: "notes", description: "Researcher notes." },
@@ -67,7 +67,7 @@ export const TABLES: TableDef[] = [
       { name: "participant_code", description: "Participant code." },
       { name: "session_type", description: "Always comparison (Session 1)." },
       { name: "submitted_at", description: "Server time of submission." },
-      { name: "age", description: "Age in years. Participants must be MIN_AGE (40) or older; younger people are screened out." },
+      { name: "age", description: "Age in years. Participants must be MIN_AGE (50) or older; younger people are screened out." },
       { name: "gender", description: "woman / man / preferNot." },
       { name: "occupation", description: "employed / selfEmployed / homemaker / retired / notWorking / other." },
       { name: "occupationOther", description: "Unused (kept empty)." },
@@ -191,7 +191,7 @@ export const TABLES: TableDef[] = [
   },
   {
     file: "admin_actions.csv",
-    description: "Everything done to the frozen models and test tools. An unfreeze here means the study's freezing rule was broken.",
+    description: "Everything done to the frozen models. An unfreeze here means the study's freezing rule was broken.",
     columns: [
       { name: "at", description: "When it happened." },
       { name: "action", description: "freeze / unfreeze / withdraw / reinstate / late_plan / plan_upload / test_tools." },

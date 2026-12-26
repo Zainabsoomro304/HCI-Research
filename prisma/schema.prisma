@@ -50,9 +50,9 @@ model Participant {
   conditionRowOverride Int?
   taskRowOverride      Int?
   completionCode String?
-  /// Created by the test tools. Never allowed unless ALLOW_TEST_TOOLS=true; left out of exports by default.
+  /// Simulated participant: freezing refuses unless ALLOW_TEST_TOOLS=true; left out of exports by default.
   isSimulated  Boolean          @default(false)
-  /// Test tools only: the true preferences behind a simulated participant's answers.
+  /// Simulated participants only: the true preferences behind their answers.
   simulatedTruth Json?
   /// Withdrawn participants are left out of the models and cannot start the shopping session.
   withdrawnAt  DateTime?

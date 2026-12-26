@@ -25,9 +25,11 @@ cleaning:
   fast_rt_ms: 300
   exclude_fast_rt: false
   fatigue_half_boundary: 40           # trials 1-40 = first half, matching the platform's floor(80 / 2)
+  # Sensitivity only: leave out participants who missed an attention check (sessions before 2026-11-23 had 2).
+  exclude_attention_failures: false
 
 model:
-  # Linear busyness is removed: numChangedSettings is the exact sum of the 8 dummies, so a linear term cannot be
+  # Linear busyness is removed: numChangedSettings is the exact sum of the 10 dummies, so a linear term cannot be
   # separated from w. "auto" adds the curvature term (busy - 3)^2 only if the design supports it.
   curvature: auto                     # auto | on | off
   curvature_max_vif: 10.0
@@ -45,9 +47,10 @@ targets:
   max_changed: 4
 
 clusters:
-  candidates: [2, 3]
+  # Given the small sample (N = 16), the minimum cluster size was set to 4 and at most 2 clusters were allowed.
+  candidates: [2]
   kmeans_n_init: 20
-  min_cluster_size: 6                 # a cluster count is allowed only if every cluster has this many people (else 1 cluster)
+  min_cluster_size: 4                 # a cluster count is allowed only if every cluster has this many people (else 1 cluster)
 
 preferences:
   k_values: [5, 10, 20, 30, 50]
@@ -87,12 +90,12 @@ plans:
 
 simulate:
   urdu_share: 0.5                     # share of participants doing the study in Urdu
-  age_min: 40                         # eligibility: 40 and over
+  age_min: 50                         # eligibility: 50 and over
   age_max: 78
   cluster_probs: [0.34, 0.33, 0.33]
   # Weights in logit units. Feature order: textSize.large textSize.xlarge targetSize.large buttonStyle.outlined
   # buttonStyle.raised iconLabels.iconText contrast.high layout.grid2 layout.list guidance.hints.
-  # Plausible older-adult profiles (mirrors src/config/simulation.ts): (1) wants larger text, bigger targets, labels and
+  # Plausible older-adult profiles: (1) wants larger text, bigger targets, labels and
   # high contrast; (2) likes the standard look but values labels and roomier layouts; (3) wants larger text and labels,
   # dislikes the list layout and hints.
   cluster_means:
@@ -113,7 +116,7 @@ simulate:
   rt_median_ms: 1800
   rt_log_sd: 0.6
   incomplete_participants: 0
-  shopping:                           # mirrors SIMULATION.shopping in src/config/simulation.ts
+  shopping:
     scenario: equivalence             # equivalence | cluster5_worse
     scenarios:
       equivalence: {cluster5_shift: 0.0}

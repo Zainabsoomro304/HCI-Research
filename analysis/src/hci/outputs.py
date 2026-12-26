@@ -1,7 +1,4 @@
-"""Run folders, tables (CSV + LaTeX), the run manifest and the report writer.
-
-Anything built from synthetic data gets SYNTHETIC in its folder name, file names, captions and report title.
-"""
+"""Run folders, tables (CSV + LaTeX), the run manifest and the report writer."""
 
 from __future__ import annotations
 
@@ -19,7 +16,6 @@ import pandas as pd
 
 from hci.config import ANALYSIS_DIR, REPO_ROOT, Config, config_hash
 
-SYNTHETIC_LABEL = "SYNTHETIC DATA: not real participants"
 _PACKAGES = (
     "numpy",
     "pandas",
@@ -67,36 +63,27 @@ def to_latex(df: pd.DataFrame, caption: str) -> str:
 @dataclass
 class Run:
     directory: Path
-    synthetic: bool
     tables: dict[str, Path] = field(default_factory=dict)
-
-    @property
-    def prefix(self) -> str:
-        return "SYNTHETIC_" if self.synthetic else ""
 
     @property
     def figures(self) -> Path:
         return self.directory / "figures"
 
-    def caption(self, text: str) -> str:
-        return f"SYNTHETIC: {text}" if self.synthetic else text
-
     def write_table(self, name: str, df: pd.DataFrame, caption: str) -> Path:
         folder = self.directory / "tables"
         folder.mkdir(parents=True, exist_ok=True)
-        path = folder / f"{self.prefix}{name}.csv"
+        path = folder / f"{name}.csv"
         df.to_csv(path, index=False, lineterminator="\n")
-        (folder / f"{self.prefix}{name}.tex").write_text(to_latex(df, self.caption(caption)), encoding="utf-8")
+        (folder / f"{name}.tex").write_text(to_latex(df, caption), encoding="utf-8")
         self.tables[name] = path
         return path
 
 
-def new_run(kind: str, *, export_sha: str, config: Config, synthetic: bool, root: Path | None = None) -> Run:
+def new_run(kind: str, *, export_sha: str, config: Config, root: Path | None = None) -> Run:
     """The run ID comes from the inputs, so re-running the same export and config replaces the same folder."""
-    prefix = "SYNTHETIC_" if synthetic else ""
-    directory = (root or ANALYSIS_DIR / "output") / f"{prefix}{kind}_{export_sha[:8]}_{config_hash(config)[:8]}"
+    directory = (root or ANALYSIS_DIR / "output") / f"{kind}_{export_sha[:8]}_{config_hash(config)[:8]}"
     directory.mkdir(parents=True, exist_ok=True)
-    return Run(directory, synthetic)
+    return Run(directory)
 
 
 def write_manifest(
@@ -109,7 +96,6 @@ def write_manifest(
         except metadata.PackageNotFoundError:
             versions[package] = "not installed"
     manifest = {
-        "synthetic": run.synthetic,
         "created_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "code": code_commit(),
         "config_hash": config_hash(config),
@@ -120,7 +106,7 @@ def write_manifest(
         "python_packages": versions,
         "r_packages": r_packages,
     }
-    path = run.directory / f"{run.prefix}run_manifest.json"
+    path = run.directory / "run_manifest.json"
     path.write_text(json.dumps(manifest, indent=1), encoding="utf-8")
 
 
@@ -129,10 +115,8 @@ class Report:
 
     def __init__(self, run: Run, title: str):
         self.run = run
-        self.title = f"SYNTHETIC - {title}" if run.synthetic else title
+        self.title = title
         self.blocks: list[tuple[str, Any]] = []
-        if run.synthetic:
-            self.banner(f"{SYNTHETIC_LABEL}. Every number and figure in this report comes from simulated data.")
 
     def h2(self, text: str) -> None:
         self.blocks.append(("h2", text))
@@ -150,7 +134,7 @@ class Report:
         self.blocks.append(("table", df.round(digits) if len(df) else df))
 
     def figure(self, name: str, alt: str) -> None:
-        self.blocks.append(("figure", (f"figures/{self.run.prefix}{name}.png", alt)))
+        self.blocks.append(("figure", (f"figures/{name}.png", alt)))
 
     def _markdown(self) -> str:
         lines = [f"# {self.title}", ""]
@@ -204,7 +188,7 @@ class Report:
         return f'<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>{html.escape(self.title)}</title><style>{style}</style></head><body>{"".join(body)}</body></html>\n'
 
     def write(self) -> Path:
-        (self.run.directory / f"{self.run.prefix}report.md").write_text(self._markdown(), encoding="utf-8")
-        path = self.run.directory / f"{self.run.prefix}report.html"
+        (self.run.directory / "report.md").write_text(self._markdown(), encoding="utf-8")
+        path = self.run.directory / "report.html"
         path.write_text(self._html(), encoding="utf-8")
         return path

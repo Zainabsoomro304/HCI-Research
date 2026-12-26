@@ -3,8 +3,8 @@
  *
  *   P(choose left) = sigmoid( w . (x_left - x_right) + betaSide + kappa . (curv_left - curv_right) )
  *
- * w holds the 8 preference weights, relative to the base level of each setting. betaSide and kappa are global nuisance
- * terms and are never part of a config's score. Linear busyness is absent: it is the exact sum of the 8 dummies, so it
+ * w holds the 10 preference weights, relative to the base level of each setting. betaSide and kappa are global nuisance
+ * terms and are never part of a config's score. Linear busyness is absent: it is the exact sum of the 10 dummies, so it
  * cannot be separated from w. A Gaussian prior w ~ N(mu, sigma^2 I) is the starting point: with no comparisons the
  * estimate is mu, and each comparison pulls it towards the person's own preferences.
  */

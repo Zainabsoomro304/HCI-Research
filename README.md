@@ -1,8 +1,8 @@
 # Adaptive-UI preference study platform
 
-Web platform for an HCI study on adaptive user interfaces for adults aged 40 and over, set in a Pakistani online grocery shop (**Ghar Ka Sauda / گھر کا سودا**), in English or Urdu:
+Web platform for an HCI study on adaptive user interfaces for adults aged 50 and over, set in a Pakistani online grocery shop (**Ghar Ka Sauda / گھر کا سودا**), in English or Urdu:
 
-- **Session 1 – comparisons** (online or in person, laptop or tablet, about 45 min) – language choice, information sheet and consent (three boxes), eligibility (age 40+), background questionnaire, instructions, 2 practice + 80 pairwise clip comparisons (70 unique pairs, 10 side-swapped repeats; no attention checks), end screen ("we will contact you for the second session").
+- **Session 1 – comparisons** (online or in person, laptop or tablet, about 45 min) – language choice, information sheet and consent (three boxes), eligibility (age 50+), background questionnaire, instructions, 2 practice + 80 pairwise clip comparisons (70 unique pairs, 10 side-swapped repeats; no attention checks), end screen ("we will contact you for the second session").
 - **Prepare shopping sessions** (admin) – once every non-withdrawn participant has finished Session 1: Freeze models & generate plans (leave-one-out models, value-iteration agent, 2–4 changed settings).
 - **Session 2 – shopping** (in person on the lab laptop, about 60 min) – consent re-confirmation, practice task, 4 grocery shopping tasks in adapted shops with the SEQ and the SUS after each, final ranking.
 - **Analysis** – Python/R pipeline in [analysis/](analysis/): `hci preferences` (RQ1–RQ3, Session 1) and `hci evaluation` (RQ4, Session 2).
@@ -33,7 +33,7 @@ pnpm dev                    # http://localhost:3000
 | `ADMIN_PASSWORD` | Password for `/admin`. |
 | `SESSION_SECRET` | Long random string used to sign the admin cookie (≥ 16 characters). |
 | `PUBLIC_BASE_URL` | Base URL used in participant links, e.g. `https://study.example.org` (no trailing slash). |
-| `ALLOW_TEST_TOOLS` | `true` turns on simulated participants. Local and pilot deployments only, never the study deployment. |
+| `ALLOW_TEST_TOOLS` | `true` allows freezing a database that contains simulated participants. Local and pilot deployments only, never the study deployment. |
 
 ### Database options
 
@@ -129,7 +129,7 @@ Texts: `content/strings.en.json` and `content/strings.ur.json` (identical keys, 
 
 ### Session 1 (comparisons)
 
-Flow: language → information sheet and consent (all three boxes: "I have read and understood the information", "I agree to take part", "I am 40 years or older") → background questionnaire (age first: anyone under 40 sees a polite "not eligible" page; only the age and the screening result are kept and the participant is marked withdrawn) → instructions → 2 practice trials → 80 trials with breaks after trials 27 and 54 → end ("we will contact you to arrange the second session", with the participant code). Expected length: about 45 minutes (`EXPECTED_MINUTES` in `src/config/study.ts`, shown on the instructions page). Every choice is saved immediately with retries, events are batched every 2 s, and reopening the link resumes exactly where the participant stopped.
+Flow: language → information sheet and consent (all three boxes: "I have read and understood the information", "I agree to take part", "I am 50 years or older") → background questionnaire (age first: anyone under 50 sees a polite "not eligible" page; only the age and the screening result are kept and the participant is marked withdrawn) → instructions → 2 practice trials → 80 trials with breaks after trials 27 and 54 → end ("we will contact you to arrange the second session", with the participant code). Expected length: about 45 minutes (`EXPECTED_MINUTES` in `src/config/study.ts`, shown on the instructions page). Every choice is saved immediately with retries, events are batched every 2 s, and reopening the link resumes exactly where the participant stopped.
 
 Study screens use large text (≥ 18 px Latin, ≥ 20 px Urdu), large buttons and short sentences; they never vary with the interface settings. Tablets in landscape work: from 1000 px wide the two clips are side by side, from 768 px stacked; phones (< 768 px) get a "please use a bigger screen" message. For participants less used to computers, Session 1 can also be done in person on the lab laptop.
 
@@ -144,7 +144,7 @@ All constants are in `src/config/study.ts`.
 
 ### Between sessions: freeze and plans
 
-Open **Prepare shopping sessions** (`/admin/prepare`). It shows who has finished Session 1. When every non-withdrawn participant has finished, click **Freeze models & generate plans**: it builds each participant's global and cluster models from everyone else (leave-one-out), computes their four plans with a value-iteration agent (checked against brute force; targets restricted to 2–4 changed settings), and stores everything in one transaction with thumbnails and flags. Each adaptive condition gets one step after 8000 ms. The number of clusters (2 or 3) is chosen from the data, and a count is allowed only if every cluster has at least 6 people in every leave-one-out fit (otherwise 1 cluster, cluster = global); the page reports the choice and its stability (adjusted Rand index across the leave-one-out fits). Re-running is allowed only until any shopping session starts; after that, unfreezing takes a typed phrase and a reason and is flagged permanently. Everyone who finished Session 1 is in the models; late finishers get nothing automatically. The computation (`src/lib/planEngine/`) runs in chunks with a progress bar.
+Open **Prepare shopping sessions** (`/admin/prepare`). It shows who has finished Session 1. When every non-withdrawn participant has finished, click **Freeze models & generate plans**: it builds each participant's global and cluster models from everyone else (leave-one-out), computes their four plans with a value-iteration agent (checked against brute force; targets restricted to 2–4 changed settings), and stores everything in one transaction with thumbnails and flags. Each adaptive condition gets one step after 8000 ms. At most 2 clusters are formed, and only if both have at least 4 people in every leave-one-out fit (otherwise 1 cluster, cluster = global). Given the small sample (N = 16), the minimum cluster size was set to 4 and at most 2 clusters were allowed. The page reports the choice and its stability (adjusted Rand index across the leave-one-out fits, and across bootstrap resamples of participants). Re-running is allowed only until any shopping session starts; after that, unfreezing takes a typed phrase and a reason and is flagged permanently. Everyone who finished Session 1 is in the models; late finishers get nothing automatically. The computation (`src/lib/planEngine/`) runs in chunks with a progress bar.
 
 **Override plan (advanced)** on a participant's page accepts a JSON file, flagged as `uploaded`:
 
@@ -159,10 +159,6 @@ Open **Prepare shopping sessions** (`/admin/prepare`). It shows who has finished
   }
 }
 ```
-
-### Rehearsing with simulated participants
-
-Set `ALLOW_TEST_TOOLS=true` on a local or pilot deployment, **never on the study deployment**. A TEST MODE banner appears and Prepare shopping sessions gains test tools: create simulated `P-Sxxx` participants (aged 40–78, with a chosen share doing the study in Urdu and plausible older-adult preference profiles), simulate their Session 1 and Session 2 (including SUS and SEQ answers that follow each person's preferences) through the real session code, and do your own sessions alongside them. With the setting off, simulated participants can't be created and freezing refuses to run if any exist. Exports leave them out unless you tick the option.
 
 ### Session 2 (shopping, in person)
 
@@ -210,7 +206,7 @@ Participants recorded before the one-group design keep every answer, choice, tim
 | `frozen_model.json` | The active frozen model |
 | `events.csv` | All interaction events |
 
-Screening questionnaires (people under 40) are stored as a `screening` record with only the age and `eligible: false`.
+Screening questionnaires (people under 50) are stored as a `screening` record with only the age and `eligible: false`.
 
 ---
 
@@ -219,11 +215,11 @@ Screening questionnaires (people under 40) are stored as a `screening` record wi
 ```bash
 pnpm lint               # TypeScript (strict)
 pnpm test               # unit + integration tests (throwaway embedded PostgreSQL)
-pnpm test:e2e           # Playwright: full Session 1, eligibility, resume, Session 2, admin + export, full rehearsal
+pnpm test:e2e           # Playwright: full Session 1, eligibility, resume, Session 2, admin + export
 cd analysis && uv run pytest
 ```
 
-Unit tests cover the 432-config space, contrast (AA/AAA), the trial schedule (incl. scene balance, runs ≤ 2, repeats keep their scene), translation keys and completeness in both languages, a placeholder scan of all participant-facing content, SUS and SEQ scoring, the consent template, the catalogue in both languages, Latin squares, task scoring, clip selection, media names, the plan engine and admin auth. Integration tests cover the session engines incl. language and eligibility screening, export columns and the freeze. `REHEARSAL_N=15 pnpm test:e2e rehearsal` (16 participants) and `REHEARSAL_N=31 pnpm test:e2e rehearsal` (32) run the full rehearsal in a throwaway local database: simulated participants plus one scripted participant who does Session 1 and Session 2 in Urdu through the participant interface, then freeze & generate, export and `hci validate`.
+Unit tests cover the 432-config space, contrast (AA/AAA), the trial schedule (incl. scene balance, runs ≤ 2, repeats keep their scene), translation keys and completeness in both languages, a placeholder scan of all participant-facing content, SUS and SEQ scoring, the consent template, the catalogue in both languages, Latin squares, task scoring, clip selection, media names, the plan engine and admin auth. Integration tests cover the session engines incl. language and eligibility screening and export columns.
 
 ---
 

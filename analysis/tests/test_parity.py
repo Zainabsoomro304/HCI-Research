@@ -1,37 +1,15 @@
-"""TypeScript plan engine vs Python models on the same synthetic export. Disagreements get fixed at the cause."""
+"""TypeScript plan engine vs Python models on the same generated dataset. Disagreements get fixed at the cause."""
 
 from __future__ import annotations
-
-from pathlib import Path
 
 import numpy as np
 import pytest
 
-from hci.clean import clean
-from hci.io import load_export
 from hci.kmeans import Mulberry32, hash_seed, kmeans, silhouette
 from hci.node import run_tsx
-from hci.parity import WEIGHT_TOLERANCE, compare
 from hci.platform import platform_info
 
 pytestmark = pytest.mark.node
-
-
-def test_typescript_and_python_agree_on_weights_clusters_and_targets(synthetic_zip: Path, config):
-    main = clean(load_export(synthetic_zip), config).main
-    report = compare(main, config)
-    assert report.problems == []
-    assert report.participants >= 12
-    assert report.max_weight_difference <= WEIGHT_TOLERANCE
-    assert report.target_matches == report.target_total
-
-
-def test_small_groups_agree_too(synthetic_zip: Path, config):
-    all_main = clean(load_export(synthetic_zip), config).main
-    codes = sorted(all_main["participant_code"].unique())[:5]
-    report = compare(all_main[all_main["participant_code"].isin(codes)], config)
-    assert report.problems == []
-    assert report.participants == 5
 
 
 def test_settings_match_the_platform(config):

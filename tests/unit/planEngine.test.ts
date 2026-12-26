@@ -233,7 +233,8 @@ describe("leave-one-out engine", { timeout: 120_000 }, () => {
 
 describe("small numbers", { timeout: 60_000 }, () => {
   beforeEach(() => new Promise((r) => setTimeout(r, 0)));
-  it.each([1, 2, 3, 5, 8, 12])("uses one cluster and never crashes with %i participants (clusters need 6 people each under leave-one-out)", (n) => {
+  // Below 2 * minClusterSize + 1 people, no leave-one-out fit can have 2 clusters of minClusterSize.
+  it.each([1, 2, 3, 5, 8].filter((n) => n < 2 * PLAN_ENGINE.minClusterSize + 1))("uses one cluster and never crashes with %i participants (clusters need minClusterSize people each under leave-one-out)", (n) => {
     const result = computePlans(cohort(n));
     expect(result.participants).toHaveLength(n);
     expect(result.warnings.join()).toMatch(/1 cluster/);
@@ -244,7 +245,7 @@ describe("small numbers", { timeout: 60_000 }, () => {
     }
   });
 
-  it("with enough people, chooses 2 or 3 clusters from the data, never one smaller than 6, and reports stability", () => {
+  it("with enough people, chooses a cluster count from the candidates, never a cluster below the minimum size, and reports stability", () => {
     const result = computePlans(cohort(20));
     expect(result.warnings).toEqual([]);
     expect(PLAN_ENGINE.clusterCandidates).toContain(result.pool.clusterWeights.length);
@@ -258,6 +259,18 @@ describe("small numbers", { timeout: 60_000 }, () => {
     expect(Object.values(report.looK).reduce((a, b) => a + b, 0)).toBe(20);
     expect(report.meanAgreement).not.toBeNull();
     expect(report.meanAgreement!).toBeLessThanOrEqual(1);
+    if (report.poolK > 1) {
+      expect(report.bootstrapAri).not.toBeNull();
+      expect(report.bootstrapAri!.samples).toBeGreaterThan(0);
+      expect(report.bootstrapAri!.low).toBeLessThanOrEqual(report.bootstrapAri!.mean);
+      expect(report.bootstrapAri!.mean).toBeLessThanOrEqual(report.bootstrapAri!.high);
+      expect(report.bootstrapAri!.high).toBeLessThanOrEqual(1);
+    } else expect(report.bootstrapAri).toBeNull();
+  });
+
+  it("follows the small-sample rules: at most 2 clusters, each with at least 4 people", () => {
+    expect(PLAN_ENGINE.clusterCandidates).toEqual([2]);
+    expect(PLAN_ENGINE.minClusterSize).toBe(4);
   });
 
   it("adjusted Rand index: 1 for the same partition under relabelling, about 0 for unrelated ones", () => {

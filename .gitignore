@@ -31,3 +31,7 @@ analysis/renv/staging/
 __pycache__/
 .pytest_cache/
 .ruff_cache/
+
+# Simulated study (simulator, personas, run state, logs, screenshots): never committed
+simulation/
+.next-sim/

@@ -269,7 +269,7 @@
     "en",
     "ur"
   ],
-  "minAge": 40,
+  "minAge": 50,
   "design": {
     "mainTrials": 70,
     "repeatTrials": 10,
@@ -314,11 +314,11 @@
     ],
     "nTest": 20,
     "clusterCandidates": [
-      2,
-      3
+      2
     ],
     "kmeansInits": 20,
-    "minClusterSize": 6,
+    "minClusterSize": 4,
+    "clusterStabilitySamples": 200,
     "seedFolds": 11,
     "seedClustering": 21,
     "minChanged": 2,

@@ -4,7 +4,6 @@ analyses. With fewer than study.small_n_threshold eligible participants, RQ2 and
 
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass
 from itertools import combinations
 from pathlib import Path
@@ -17,8 +16,8 @@ from sklearn.metrics import adjusted_rand_score
 from statsmodels.stats.multitest import multipletests
 
 from hci import figures
-from hci.clean import CleanData, clean
-from hci.clustering import fit_choice_clusters
+from hci.clean import CleanData, clean, sensitivity_label
+from hci.clustering import cluster_rule, fit_choice_clusters
 from hci.conditions import restricted_argmax
 from hci.config import Config
 from hci.encoding import FEATURES, encode
@@ -209,6 +208,30 @@ def _describe_clusters(data: CleanData, answers: dict[str, np.ndarray], config: 
     )
 
 
+def freeze_cluster_table(frozen_model: dict) -> pd.DataFrame:
+    """The clustering behind the Session 2 plans, as the freeze recorded it (empty if the export has no freeze)."""
+    report = frozen_model.get("clusters") or {}
+    if not report:
+        return pd.DataFrame()
+    ari = report.get("bootstrapAri") or {}
+    loo = report.get("looK") or {}
+    return pd.DataFrame(
+        [
+            {
+                "k": report.get("poolK"),
+                "sizes": ", ".join(str(s) for s in report.get("poolSizes", [])),
+                "silhouette": report.get("silhouette"),
+                "stability_ari_mean": ari.get("mean"),
+                "stability_ari_low": ari.get("low"),
+                "stability_ari_high": ari.get("high"),
+                "bootstrap_samples": ari.get("samples"),
+                "loo_fits_by_k": ", ".join(f"k={k} ({n})" for k, n in sorted(loo.items())),
+                "loo_agreement_mean": report.get("meanAgreement"),
+            }
+        ]
+    )
+
+
 def _gamma_sensitivity(scratch: pd.DataFrame, config: Config) -> pd.DataFrame:
     """Linear busyness is not identifiable. If a share gamma of every weight were really busyness bias, a person's
     preference would be w - gamma. This reports how many personal targets that assumption would move."""
@@ -285,77 +308,6 @@ def scene_language_check(main: pd.DataFrame, weights: pd.DataFrame) -> dict[str,
     return out
 
 
-def _recovery_checks(
-    data: CleanData, truth: dict, description: ClusterDescription, curves: pd.DataFrame, config: Config
-) -> pd.DataFrame:
-    """Compares this analysis with what was built into the simulation."""
-    people = {p["participant_code"]: p for p in truth["participants"]}
-    codes = list(description.labels.index)
-    records = []
-
-    def add(effect: str, built_in: str, recovered: str) -> None:
-        records.append({"effect": effect, "built_in": built_in, "recovered": recovered})
-
-    true_clusters = [people[c]["cluster"] for c in codes]
-    add(
-        "Latent clusters",
-        f"{len(truth['cluster_means'])} clusters",
-        f"k = {description.k}, adjusted Rand index with truth = {adjusted_rand_score(true_clusters, description.labels):.2f}",
-    )
-    add("Side bias (beta_side)", f"{truth['side_bias']:.2f}", f"{description.nuisance.beta_side:.2f}")
-    add("Busyness curvature (kappa)", f"{truth['busy_curvature']:.2f}", f"{description.nuisance.kappa:.2f}")
-
-    consistency = data.participants.set_index("participant_code")["self_consistency"].astype(float)
-    expected = np.array([people[c]["expected_consistency"] for c in codes])
-    add(
-        "Person-level consistency",
-        f"true range {expected.min():.2f}-{expected.max():.2f}",
-        f"observed vs true r = {np.corrcoef(consistency.loc[codes], expected)[0, 1]:.2f}",
-    )
-
-    # The ideal predictor, using the true weights, tells whether the corrected ceiling is the right ceiling.
-    main = data.main
-    oracle = []
-    for code, group in main.groupby("participant_code"):
-        w = np.array(people[str(code)]["w"])
-        left = np.array([encode(str(c)) for c in group["left_clip_id"]])
-        right = np.array([encode(str(c)) for c in group["right_clip_id"]])
-        predicted_left = (left - right) @ (w + truth["busy_gamma"]) + truth["side_bias"] >= 0
-        oracle.append(float((predicted_left == (group["choice"] == "left").to_numpy()).mean()))
-    mean_consistency = float(consistency.loc[codes].mean())
-    add(
-        "Ceiling",
-        f"oracle accuracy with the true weights = {np.mean(oracle):.3f}",
-        f"raw self-consistency = {mean_consistency:.3f}, corrected ceiling = {corrected_ceiling(mean_consistency):.3f}",
-    )
-
-    def accuracy(start: str, k: int) -> float:
-        return float(curves[(curves["start"] == start) & (curves["k"] == k)]["accuracy"].mean())
-
-    add(
-        "Group structure helps early",
-        "shared clusters exist",
-        f"k = 5: cluster_choice {accuracy('cluster_choice', 5):.3f}, global {accuracy('global', 5):.3f}, scratch {accuracy('scratch', 5):.3f}",
-    )
-    add(
-        "Starting points converge late",
-        "same person, more data",
-        f"k = 50: cluster_choice {accuracy('cluster_choice', 50):.3f}, global {accuracy('global', 50):.3f}, scratch {accuracy('scratch', 50):.3f}",
-    )
-    add(
-        "Questionnaire is informative but imperfect",
-        f"informativeness {config.simulate.questionnaire_informativeness:.2f}",
-        f"k = 0: cluster_questionnaire {accuracy('cluster_questionnaire', 0):.3f}, global {accuracy('global', 0):.3f}; k = 5: cluster_questionnaire {accuracy('cluster_questionnaire', 5):.3f}, cluster_choice {accuracy('cluster_choice', 5):.3f}",
-    )
-    add("Scene and language", "no effect built in", "see the nuisance check: rows should look alike")
-    add(
-        "Fatigue (lapse rate at session end)",
-        f"+{config.simulate.fatigue_lapse_slope:.2f}",
-        "see the fatigue table: half and position effects",
-    )
-    return pd.DataFrame(records)
-
-
 def _analyse(export_data, config: Config, *, work: Path, label: str) -> dict[str, Any]:
     data = clean(export_data, config)
     codes = data.codes()
@@ -387,7 +339,7 @@ def _analyse(export_data, config: Config, *, work: Path, label: str) -> dict[str
 def run_preferences(export_path: Path, config: Config, *, output_root: Path | None = None) -> Path:
     export_data = load_export(export_path)
     run: Run = new_run(
-        "preferences", export_sha=export_data.sha256, config=config, synthetic=export_data.synthetic, root=output_root
+        "preferences", export_sha=export_data.sha256, config=config, root=output_root
     )
     work = run.directory / "work"
     work.mkdir(parents=True, exist_ok=True)
@@ -489,19 +441,21 @@ def run_preferences(export_path: Path, config: Config, *, output_root: Path | No
         ]
     )
 
-    truth = None
-    truth_path = export_path.with_suffix(".truth.json")
-    recovery = None
-    if export_data.synthetic and truth_path.exists():
-        truth = json.loads(truth_path.read_text(encoding="utf-8"))
-        recovery = _recovery_checks(data, truth, description, curves, config)
-
     # Tables.
     run.write_table("exclusions", exclusions, "Exclusions and flags")
     run.write_table(
         "self_consistency",
         data.participants[["participant_code", "language", "n_consistent", "n_repeats", "self_consistency"]],
         "Self-consistency per participant",
+    )
+    run.write_table(
+        "self_consistency_summary",
+        pd.DataFrame(
+            [{"participants": len(raw.dropna()), "mean": ceiling["mean"], "ci_low": ceiling["low"],
+              "ci_high": ceiling["high"], "corrected_ceiling": ceiling["corrected"], "min": raw.min(),
+              "median": raw.median(), "max": raw.max()}]
+        ),  # fmt: skip
+        "Self-consistency across participants (95% bootstrap CI for the mean)",
     )
     run.write_table("fatigue", fatigue, "Fatigue models. Half and gap: consistent ~ half + gap + (1|participant).")
     run.write_table("accuracy_by_start", accuracy, "Accuracy by starting point and k with 95% bootstrap CIs")
@@ -516,6 +470,8 @@ def run_preferences(export_path: Path, config: Config, *, output_root: Path | No
     run.write_table("contrasts", primary["contrasts"], "Pairwise starting-point contrasts at each k (Holm within k)")
     run.write_table("zero_comparisons", zero, "No comparisons at all (k = 0)")
     run.write_table("clusters", cluster_summary, "Choice-based clusters, all eligible participants")
+    freeze_clusters = freeze_cluster_table(export_data.frozen_model)
+    run.write_table("freeze_clusters", freeze_clusters, "Clusters recorded at Freeze & generate, with bootstrap stability")
     run.write_table(
         "cluster_weights",
         pd.DataFrame(description.weights, columns=list(FEATURES)).assign(cluster=lambda d: d.index + 1),
@@ -529,8 +485,6 @@ def run_preferences(export_path: Path, config: Config, *, output_root: Path | No
         run.write_table(f"by_{name}", table, f"Nuisance check by {name} (descriptive only)")
     if slopes is not None:
         run.write_table("contrasts_slopes_sensitivity", slopes, "Sensitivity: contrasts with (start|participant)")
-    if recovery is not None:
-        run.write_table("recovery_checks", recovery, "Effects built into the simulation vs what the analysis recovered")
 
     # Figures.
     figures.learning_curves(run, accuracy, ceiling)
@@ -550,6 +504,8 @@ def run_preferences(export_path: Path, config: Config, *, output_root: Path | No
         f"{n} eligible participants, {len(data.main)} main trials, {len(data.repeats)} repeat pairs. Every rule below is switchable in config.yaml."
     )
     report.table(exclusions)
+    if label := sensitivity_label(config):
+        report.banner(label)
     exploratory = n < config.study.small_n_threshold
     if exploratory:
         report.banner(
@@ -620,9 +576,12 @@ def run_preferences(export_path: Path, config: Config, *, output_root: Path | No
         report.table(slopes)
     report.h3("Clusters")
     report.p(
-        f"The number of clusters (2 or 3) is chosen from the data by silhouette, and a count is allowed only if every cluster has at least {config.clusters.min_cluster_size} people, in every leave-one-out fit as well; otherwise 1 cluster is used (cluster = global). Stability is the bootstrap adjusted Rand index. The profiles use all eligible participants and are descriptive; predictions use the leave-one-out clusters."
+        f"{cluster_rule(config)} Stability is the bootstrap adjusted Rand index. The profiles use all eligible participants and are descriptive; predictions use the leave-one-out clusters."
     )
     report.table(cluster_summary)
+    if len(freeze_clusters):
+        report.p("The clustering recorded at Freeze & generate (the one behind the Session 2 plans), with the platform's own bootstrap stability:")
+        report.table(freeze_clusters)
     report.figure("cluster_profiles", "Choice-based cluster weight profiles")
 
     report.h2("Nuisance check: scene and language")
@@ -640,9 +599,6 @@ def run_preferences(export_path: Path, config: Config, *, output_root: Path | No
     report.table(mlp)
 
 
-    if recovery is not None:
-        report.h2("Recovery of the effects built into the simulation")
-        report.table(recovery)
 
     path = report.write()
     write_manifest(

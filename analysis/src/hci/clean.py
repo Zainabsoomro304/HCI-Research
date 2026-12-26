@@ -52,6 +52,16 @@ def _repeat_pairs(trials: pd.DataFrame, half_boundary: int) -> pd.DataFrame:
     return repeats[columns].reset_index(drop=True)
 
 
+def sensitivity_label(config: Config) -> str | None:
+    """Which participants a sensitivity configuration leaves out, or None for the primary analysis."""
+    left_out = []
+    if not config.study.include_earlier_protocol:
+        left_out.append("participants flagged protocol = earlier-version")
+    if config.cleaning.exclude_attention_failures:
+        left_out.append("participants who missed an attention check")
+    return "Sensitivity analysis: " + " and ".join(left_out) + " left out." if left_out else None
+
+
 def clean(
     export: Export,
     config: Config,
@@ -60,7 +70,8 @@ def clean(
 ) -> CleanData:
     """The keyword override serves the sensitivity analysis: participants whose Session 1 followed an earlier version
     of the protocol left out (or kept in). Attention-check trials (only in sessions started before 2026-11-23) are
-    never used to exclude anyone; they are simply not main trials."""
+    not main trials; participants who missed one are flagged, and left out only when
+    cleaning.exclude_attention_failures is set (a sensitivity analysis)."""
     rules = config.cleaning
     if exclude_earlier_protocol is None:
         exclude_earlier_protocol = not config.study.include_earlier_protocol
@@ -96,6 +107,16 @@ def clean(
         log.append(LogEntry("earlier protocol version", "participants", len(ids), action, ids))
         if exclude_earlier_protocol:
             participants = participants[~earlier]
+            trials = trials[trials["participant_code"].isin(participants["participant_code"])]
+
+    total = participants["attention_total"].fillna(0).astype(int)
+    failed = (total > 0) & (participants["attention_correct"].fillna(0).astype(int) < total)
+    if failed.any():
+        ids = list(participants.loc[failed, "participant_code"])
+        action = "excluded" if rules.exclude_attention_failures else "flagged"
+        log.append(LogEntry("missed an attention check", "participants", len(ids), action, ids))
+        if rules.exclude_attention_failures:
+            participants = participants[~failed]
             trials = trials[trials["participant_code"].isin(participants["participant_code"])]
 
     if rules.require_completed_session:

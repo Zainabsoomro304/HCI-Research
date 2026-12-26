@@ -14,7 +14,7 @@ export interface ExportFilters {
   completedOnly?: boolean;
   /** Include the shopping-session practice task and its events. */
   includePractice?: boolean;
-  /** Include simulated participants from the test tools. They are left out by default. */
+  /** Include simulated participants. They are left out by default. */
   includeSimulated?: boolean;
 }
 

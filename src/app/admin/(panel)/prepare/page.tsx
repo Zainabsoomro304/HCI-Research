@@ -1,10 +1,9 @@
 import Link from "next/link";
 import { stillUrl } from "@/lib/media";
-import { FreezePanel, LatePlanActions, ReinstateButton, TestTools, UnfreezePanel, WithdrawButton } from "@/components/admin/Prepare";
+import { FreezePanel, LatePlanActions, ReinstateButton, UnfreezePanel, WithdrawButton } from "@/components/admin/Prepare";
 import { CopyButton } from "@/components/admin/widgets";
 import { ACTIVE_FREEZE_PHRASE } from "@/config/planEngine";
 import { activeFrozenModel, freezeReadiness, participantStatus, testToolsEnabled, type ExcludedEntry, type FrozenResult } from "@/lib/prepare/freeze";
-import type { SimulatedTruth } from "@/lib/prepare/simulate";
 import { prisma } from "@/lib/db";
 import { INSTRUMENTS, loadInstrument } from "@/lib/questionnaire/instruments";
 import { LATIN_BALANCE_GROUP } from "@/config/study";
@@ -75,12 +74,6 @@ export default async function PreparePage() {
     notStarted: rows.filter((r) => r.status === "not_started").length,
     withdrawn: rows.filter((r) => r.status === "withdrawn").length,
   };
-
-  const simulated = tools ? await prisma.participant.findMany({ where: { isSimulated: true }, select: { id: true, code: true, simulatedTruth: true } }) : [];
-  const truthByCode = new Map(simulated.map((p) => [p.code, p.simulatedTruth as unknown as SimulatedTruth]));
-  const truthRows = results.filter((r) => truthByCode.has(r.code));
-  const share = (condition: "global" | "cluster5" | "personalFull") => (truthRows.length ? Math.round((100 * truthRows.filter((r) => r.targets[condition] === truthByCode.get(r.code)!.bestTarget).length) / truthRows.length) : 0);
-  const simRows = rows.filter((r) => r.isSimulated);
 
   return (
     <div className="flex flex-col gap-6">
@@ -199,7 +192,8 @@ export default async function PreparePage() {
               {Object.entries(clusters.looK)
                 .map(([k, n]) => `${n} with ${k} cluster${k === "1" ? "" : "s"}`)
                 .join(", ")}
-              {clusters.meanAgreement !== null && clusters.poolK > 1 ? `. Stability (adjusted Rand index vs the full clustering): mean ${clusters.meanAgreement.toFixed(2)}, lowest ${clusters.minAgreement!.toFixed(2)}` : ""}.
+              {clusters.meanAgreement !== null && clusters.poolK > 1 ? `. Stability (adjusted Rand index vs the full clustering): mean ${clusters.meanAgreement.toFixed(2)}, lowest ${clusters.minAgreement!.toFixed(2)}` : ""}
+              {clusters.bootstrapAri ? `. Bootstrap stability (adjusted Rand index, ${clusters.bootstrapAri.samples} resamples): mean ${clusters.bootstrapAri.mean.toFixed(2)}, 95% interval ${clusters.bootstrapAri.low.toFixed(2)} to ${clusters.bootstrapAri.high.toFixed(2)}` : ""}.
             </p>
           )}
           {excluded.length > 0 && (
@@ -210,11 +204,6 @@ export default async function PreparePage() {
                 </li>
               ))}
             </ul>
-          )}
-          {truthRows.length > 0 && (
-            <p className="mt-2 text-sm text-[#566070]">
-              Test mode: matched each simulated person&apos;s true best config: personalFull {share("personalFull")}%, cluster5 {share("cluster5")}%, global {share("global")}%.
-            </p>
           )}
           {late.length > 0 && (
             <div className="mt-4 rounded-md border border-[#f0d9a8] bg-[#fdf9ef] p-3 text-sm">
@@ -279,29 +268,6 @@ export default async function PreparePage() {
         </section>
       )}
 
-      {tools && (
-        <section className={box} id="test-tools">
-          <h2 className="font-bold">Test tools</h2>
-          <h3 className="mt-3 text-sm font-semibold">Run the whole rehearsal</h3>
-          <ol className="mt-1 list-decimal pl-5 text-sm text-[#566070]">
-            <li>Create simulated participants below (for example 15 or 31).</li>
-            <li>
-              Do Session 1 yourself as one test participant: create a participant on the <Link className="underline" href="/admin">Participants</Link> page and open their Session 1 link.
-            </li>
-            <li>Simulate Session 1 for the simulated participants below.</li>
-            <li>Freeze &amp; generate above.</li>
-            <li>Do your own Session 2 (shopping) from your participant&apos;s page.</li>
-            <li>Optionally simulate Session 2 for the rest below.</li>
-            <li>
-              Download the export from the <Link className="underline" href="/admin/export">Export</Link> page, with &quot;Include simulated participants&quot; ticked.
-            </li>
-            <li>
-              Run <code>hci preferences</code> and <code>hci evaluation</code> on it (see <code>analysis/README.md</code>).
-            </li>
-          </ol>
-          <TestTools participants={simRows.map((r) => ({ id: r.id, code: r.code, comparison: r.comparisonLabel, shoppingStatus: r.shoppingStatus, plans: r.plansCount, withdrawn: r.status === "withdrawn" }))} />
-        </section>
-      )}
     </div>
   );
 }

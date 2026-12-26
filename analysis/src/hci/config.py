@@ -40,6 +40,7 @@ class CleaningConfig(_Strict):
     fast_rt_ms: int
     exclude_fast_rt: bool
     fatigue_half_boundary: int
+    exclude_attention_failures: bool = False
 
 
 class ModelConfig(_Strict):

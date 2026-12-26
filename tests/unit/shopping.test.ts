@@ -103,6 +103,27 @@ describe("task scoring", () => {
     expect(s.totalSpent).toBe(380 * 2 + 220 + 420);
     expect(s.withinBudget).toBe(true);
   });
+  it("counts a second product for an already found item as one extra item, and the basket as over budget", () => {
+    // A recorded basket: every required item found, plus a cheaper second main dish (fv-13) after paneer (da-05).
+    const dinner = getTask("dinner");
+    const cart = ["fv-04", "fv-05", "fv-12", "sp-01", "oi-06", "da-05", "fv-13"].map((productId) => ({ productId, quantity: 1 }));
+    expect(scoreTask(dinner, cart)).toEqual({ requiredItemsFound: 6, withinBudget: false, totalSpent: 1860, extraItems: 1 });
+    // The same basket after a completed swap (paneer removed): no extra item, within budget.
+    const swapped = cart.filter((l) => l.productId !== "da-05");
+    expect(scoreTask(dinner, swapped)).toEqual({ requiredItemsFound: 6, withinBudget: true, totalSpent: 1440, extraItems: 0 });
+  });
+  it("adds quantities of the same product and treats a zero quantity as not in the basket", () => {
+    const dinner = getTask("dinner");
+    const s = scoreTask(dinner, [{ productId: "fv-13", quantity: 2 }, { productId: "fv-04", quantity: 0 }]);
+    expect(s).toEqual({ requiredItemsFound: 1, withinBudget: true, totalSpent: 220, extraItems: 1 });
+  });
+  it("counts spending exactly the budget as within budget", () => {
+    const dinner = getTask("dinner");
+    const cart = ["fv-04", "fv-05", "fv-12", "sp-01", "oi-06", "fv-13"].map((productId) => ({ productId, quantity: 1 }));
+    const total = scoreTask(dinner, cart).totalSpent;
+    expect(scoreTask({ ...dinner, budget: total }, cart).withinBudget).toBe(true);
+    expect(scoreTask({ ...dinner, budget: total - 1 }, cart).withinBudget).toBe(false);
+  });
   it("handles an empty cart and over-budget baskets", () => {
     expect(scoreTask(picnic, [])).toEqual({ requiredItemsFound: 0, withinBudget: true, totalSpent: 0, extraItems: 0 });
     expect(scoreTask(picnic, [{ productId: "gr-02", quantity: 3 }]).withinBudget).toBe(false);

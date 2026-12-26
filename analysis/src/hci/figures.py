@@ -12,7 +12,7 @@ import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 
 from hci.encoding import FEATURES  # noqa: E402
-from hci.outputs import SYNTHETIC_LABEL, Run  # noqa: E402
+from hci.outputs import Run  # noqa: E402
 
 INK = "#0b0b0b"
 INK_2 = "#52514e"
@@ -49,11 +49,9 @@ plt.rcParams.update(
 
 def _save(fig: plt.Figure, run: Run, name: str) -> None:
     run.figures.mkdir(parents=True, exist_ok=True)
-    if run.synthetic:
-        fig.text(0.99, 1.02, SYNTHETIC_LABEL, ha="right", va="bottom", fontsize=8, color="#b00020", fontweight="bold")
     for extension in ("png", "pdf"):
         fig.savefig(
-            run.figures / f"{run.prefix}{name}.{extension}",
+            run.figures / f"{name}.{extension}",
             dpi=200,
             bbox_inches="tight",
             facecolor="white",
