@@ -4,7 +4,6 @@ analyses. With fewer than study.small_n_threshold eligible participants, RQ2 and
 
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass
 from itertools import combinations
 from pathlib import Path
@@ -309,77 +308,6 @@ def scene_language_check(main: pd.DataFrame, weights: pd.DataFrame) -> dict[str,
     return out
 
 
-def _recovery_checks(
-    data: CleanData, truth: dict, description: ClusterDescription, curves: pd.DataFrame, config: Config
-) -> pd.DataFrame:
-    """Compares this analysis with what was built into the simulation."""
-    people = {p["participant_code"]: p for p in truth["participants"]}
-    codes = list(description.labels.index)
-    records = []
-
-    def add(effect: str, built_in: str, recovered: str) -> None:
-        records.append({"effect": effect, "built_in": built_in, "recovered": recovered})
-
-    true_clusters = [people[c]["cluster"] for c in codes]
-    add(
-        "Latent clusters",
-        f"{len(truth['cluster_means'])} clusters",
-        f"k = {description.k}, adjusted Rand index with truth = {adjusted_rand_score(true_clusters, description.labels):.2f}",
-    )
-    add("Side bias (beta_side)", f"{truth['side_bias']:.2f}", f"{description.nuisance.beta_side:.2f}")
-    add("Busyness curvature (kappa)", f"{truth['busy_curvature']:.2f}", f"{description.nuisance.kappa:.2f}")
-
-    consistency = data.participants.set_index("participant_code")["self_consistency"].astype(float)
-    expected = np.array([people[c]["expected_consistency"] for c in codes])
-    add(
-        "Person-level consistency",
-        f"true range {expected.min():.2f}-{expected.max():.2f}",
-        f"observed vs true r = {np.corrcoef(consistency.loc[codes], expected)[0, 1]:.2f}",
-    )
-
-    # The ideal predictor, using the true weights, tells whether the corrected ceiling is the right ceiling.
-    main = data.main
-    oracle = []
-    for code, group in main.groupby("participant_code"):
-        w = np.array(people[str(code)]["w"])
-        left = np.array([encode(str(c)) for c in group["left_clip_id"]])
-        right = np.array([encode(str(c)) for c in group["right_clip_id"]])
-        predicted_left = (left - right) @ (w + truth["busy_gamma"]) + truth["side_bias"] >= 0
-        oracle.append(float((predicted_left == (group["choice"] == "left").to_numpy()).mean()))
-    mean_consistency = float(consistency.loc[codes].mean())
-    add(
-        "Ceiling",
-        f"oracle accuracy with the true weights = {np.mean(oracle):.3f}",
-        f"raw self-consistency = {mean_consistency:.3f}, corrected ceiling = {corrected_ceiling(mean_consistency):.3f}",
-    )
-
-    def accuracy(start: str, k: int) -> float:
-        return float(curves[(curves["start"] == start) & (curves["k"] == k)]["accuracy"].mean())
-
-    add(
-        "Group structure helps early",
-        "shared clusters exist",
-        f"k = 5: cluster_choice {accuracy('cluster_choice', 5):.3f}, global {accuracy('global', 5):.3f}, scratch {accuracy('scratch', 5):.3f}",
-    )
-    add(
-        "Starting points converge late",
-        "same person, more data",
-        f"k = 50: cluster_choice {accuracy('cluster_choice', 50):.3f}, global {accuracy('global', 50):.3f}, scratch {accuracy('scratch', 50):.3f}",
-    )
-    add(
-        "Questionnaire is informative but imperfect",
-        f"informativeness {config.simulate.questionnaire_informativeness:.2f}",
-        f"k = 0: cluster_questionnaire {accuracy('cluster_questionnaire', 0):.3f}, global {accuracy('global', 0):.3f}; k = 5: cluster_questionnaire {accuracy('cluster_questionnaire', 5):.3f}, cluster_choice {accuracy('cluster_choice', 5):.3f}",
-    )
-    add("Scene and language", "no effect built in", "see the nuisance check: rows should look alike")
-    add(
-        "Fatigue (lapse rate at session end)",
-        f"+{config.simulate.fatigue_lapse_slope:.2f}",
-        "see the fatigue table: half and position effects",
-    )
-    return pd.DataFrame(records)
-
-
 def _analyse(export_data, config: Config, *, work: Path, label: str) -> dict[str, Any]:
     data = clean(export_data, config)
     codes = data.codes()
@@ -513,13 +441,6 @@ def run_preferences(export_path: Path, config: Config, *, output_root: Path | No
         ]
     )
 
-    truth = None
-    truth_path = export_path.with_suffix(".truth.json")
-    recovery = None
-    if truth_path.exists():
-        truth = json.loads(truth_path.read_text(encoding="utf-8"))
-        recovery = _recovery_checks(data, truth, description, curves, config)
-
     # Tables.
     run.write_table("exclusions", exclusions, "Exclusions and flags")
     run.write_table(
@@ -564,8 +485,6 @@ def run_preferences(export_path: Path, config: Config, *, output_root: Path | No
         run.write_table(f"by_{name}", table, f"Nuisance check by {name} (descriptive only)")
     if slopes is not None:
         run.write_table("contrasts_slopes_sensitivity", slopes, "Sensitivity: contrasts with (start|participant)")
-    if recovery is not None:
-        run.write_table("recovery_checks", recovery, "Effects built into the simulation vs what the analysis recovered")
 
     # Figures.
     figures.learning_curves(run, accuracy, ceiling)
@@ -680,9 +599,6 @@ def run_preferences(export_path: Path, config: Config, *, output_root: Path | No
     report.table(mlp)
 
 
-    if recovery is not None:
-        report.h2("Recovery of the effects built into the simulation")
-        report.table(recovery)
 
     path = report.write()
     write_manifest(

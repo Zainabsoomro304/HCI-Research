@@ -17,7 +17,7 @@ export function generateCompletionCode(): string {
   return `${raw.slice(0, 4)}-${raw.slice(4, 8)}`;
 }
 
-/** P-017 for participants, P-S017 for simulated ones (the test tools). */
+/** P-017 for participants, P-S017 for simulated ones. */
 export function participantCode(n: number, simulated = false): string {
   return `P-${simulated ? "S" : ""}${String(n).padStart(3, "0")}`;
 }

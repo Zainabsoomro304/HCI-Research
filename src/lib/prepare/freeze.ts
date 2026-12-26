@@ -115,7 +115,7 @@ export async function freezeReadiness(): Promise<FreezeReadiness> {
   const unfreezeActive = await unfreezeInForce();
   const anySimulated = await prisma.participant.count({ where: { isSimulated: true } });
   const blockers: string[] = [];
-  if (anySimulated > 0 && !testToolsEnabled()) blockers.push(`${anySimulated} simulated participant(s) are in this database, and test tools are off. Models cannot be frozen with simulated data on a study deployment.`);
+  if (anySimulated > 0 && !testToolsEnabled()) blockers.push(`${anySimulated} simulated participant(s) are in this database, and ALLOW_TEST_TOOLS is off. Models cannot be frozen with simulated data on a study deployment.`);
   if (shoppingStarted && !unfreezeActive) blockers.push("A shopping session (Session 2) has started, so the models are frozen.");
   if (unfinished.length) blockers.push(`${unfinished.length} participant(s) have not finished Session 1 (comparisons): ${unfinished.map((r) => r.code).join(", ")}. Finish or withdraw them first.`);
   if (included.length === 0) blockers.push("No participant has finished Session 1 (comparisons).");

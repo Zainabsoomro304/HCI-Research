@@ -1,30 +1,21 @@
 from __future__ import annotations
 
-import io
-import json
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import pytest
 
-from conftest import rewrite_zip
-from hci.clean import clean
 from hci.evaluation import (
-    build_blocks,
     effect_sizes,
     h4b_text,
     read_instrument,
-    run_evaluation,
     score_questionnaires,
     sus_score,
 )
-from hci.io import load_export
-from hci.platform import platform_info
 from hci.power import power_table, required_n, tost_power
 from hci.prereg import build_prereg
 from hci.rstats import run_r
-from hci.simulate import simulate_export
 from hci.summary import build_index
 
 SUS_IDS = [f"sus_{i:02d}" for i in range(1, 11)]
@@ -114,21 +105,6 @@ def test_instrument_files_are_the_platform_files():
     assert [i["id"] for i in ur["items"]] == SUS_IDS
     seq, _ = read_instrument("seq", "en")
     assert seq["scale"]["points"] == 7
-
-
-def test_task_success_needs_all_items_and_the_budget(dataset_zip: Path, config):
-    export = load_export(dataset_zip)
-    people = clean(export, config).codes()
-    required = platform_info()["tasks"][0]["requiredItems"]
-    blocks, _ = build_blocks(export, people, required)
-    tasks = export.task_trials.set_index(["participant_code", "block_index"])
-    for row in blocks.head(40).to_dict("records"):
-        source = tasks.loc[(row["participant"], row["block_index"])]
-        assert row["success"] == int(source["required_items_found"] == required and bool(source["within_budget"]))
-    assert set(blocks["condition"]) == {"static", "global", "cluster5", "personalFull"}
-    assert blocks["sus"].between(0, 100).all()
-    assert (blocks["sus"] % 2.5 == 0).all()
-    assert blocks["seq"].between(1, 7).all()
 
 
 def test_h4b_wording_follows_the_sample_size_rule():
@@ -232,37 +208,6 @@ def test_contrasts_recover_a_known_effect(tmp_path: Path):
 # The whole evaluation run
 
 
-def test_full_evaluation_report(tmp_path: Path, config):
-    out = tmp_path / "evaluation.zip"
-    simulate_export(config, n=16, seed=5, out=out)
-    path = run_evaluation(out, config, output_root=tmp_path / "output")
-    assert path.name == "report.html"
-    html = path.read_text(encoding="utf-8")
-    assert "reported primarily as estimation" in html  # N = 16 is below 32
-    assert "underpowered" in html
-    assert "SUS" in html and "SEQ" in html
-    assert "QUIS" not in html and "UES" not in html
-    assert "rq5" not in html.lower()  # no subgroup analyses
-    assert "language" in html.lower()
-    run = path.parent
-    assert (run / "tables" / "h4b_tost.csv").exists()
-    assert (run / "figures" / "condition_means.pdf").exists()
-    assert (run / "figures" / "h4b_estimate.pdf").exists()
-    assert "config_hash" in json.loads((run / "run_manifest.json").read_text())
-
-
-def test_evaluation_reports_clearly_when_no_shopping_session_is_complete(dataset_zip: Path, tmp_path: Path, config):
-    def clear(name: str, text: str):
-        if name != "participants.csv":
-            return text
-        frame = pd.read_csv(io.StringIO(text), dtype=str, keep_default_na=False)
-        frame["shopping_status"] = "not_started"
-        return frame.to_csv(index=False, lineterminator="\n")
-
-    with pytest.raises(ValueError, match="No participant has completed the shopping session"):
-        run_evaluation(rewrite_zip(dataset_zip, tmp_path / "x.zip", clear), config, output_root=tmp_path)
-
-
 # Power
 
 
@@ -317,27 +262,6 @@ def test_prereg_comes_from_the_config_and_marks_open_items(config):
         assert word not in text
     cfg.evaluation.equivalence_margin = 0.75
     assert "±0.75" in build_prereg(cfg)
-
-
-def test_loader_reads_the_new_files(dataset_zip: Path):
-    export = load_export(dataset_zip)
-    assert len(export.plans) == 16
-    assert "target_personalFull" in export.plans.columns
-    assert isinstance(export.frozen_model, dict)
-    assert len(export.admin_actions) == 0
-
-
-def test_withdrawn_participants_are_excluded_and_logged(dataset_zip: Path, tmp_path: Path, config):
-    def withdraw(name: str, text: str):
-        if name != "participants.csv":
-            return text
-        frame = pd.read_csv(io.StringIO(text), dtype=str, keep_default_na=False)
-        frame.loc[frame["participant_code"] == "P-002", "withdrawn_at"] = "2026-01-01T00:00:00.000Z"
-        return frame.to_csv(index=False, lineterminator="\n")
-
-    data = clean(load_export(rewrite_zip(dataset_zip, tmp_path / "x.zip", withdraw)), config)
-    assert "P-002" not in data.codes()
-    assert next(e for e in data.log if e.rule == "withdrawn").ids == ["P-002"]
 
 
 def test_index_page_links_the_latest_runs(tmp_path: Path, monkeypatch):

@@ -35,30 +35,6 @@ app = typer.Typer(
 
 
 @app.command()
-def simulate(
-    n: int = typer.Option(..., help="Number of participants to generate (the study has no fixed N)."),
-    seed: int = typer.Option(None, help="Defaults to seeds.simulate in config."),
-    out: Path = typer.Option(Path("data/generated_export.zip")),
-    scenario: str = typer.Option(None, help="Shopping-session scenario: equivalence or cluster5_worse."),
-    config: Path = typer.Option(None, help="Config file. Defaults to analysis/config.yaml."),
-) -> None:
-    """Generate a dataset from known ground truth, plus that truth (<out>.truth.json)."""
-    from hci.simulate import simulate_export
-
-    cfg = load_config(config)
-    truth = simulate_export(
-        cfg,
-        n=n,
-        seed=cfg.seeds.simulate if seed is None else seed,
-        out=out,
-        scenario=scenario,
-    )
-    typer.echo(
-        f"Wrote {out} and {out.with_suffix('.truth.json')} ({truth['n']} participants, scenario {truth['scenario']})."
-    )
-
-
-@app.command()
 def validate(
     export: Path = typer.Option(..., help="Export ZIP from the admin panel."),
     session_type: list[str] = typer.Option(None, help="Comparison session types to analyse. Defaults to the config."),
@@ -112,19 +88,6 @@ def validate(
             typer.echo(f"  NOTE  earlier-protocol participants (sensitivity analyses run with and without them): {', '.join(flagged)}")
     if len(data.task_trials):
         typer.echo(f"\nShopping-session blocks: {pd.Series(data.task_trials['condition']).value_counts().to_dict()}")
-
-
-@app.command()
-def recovery(
-    export: Path = typer.Option(Path("data/generated_export.zip")),
-    truth: Path = typer.Option(None, help="Defaults to the export's .truth.json."),
-    config: Path = typer.Option(None),
-) -> None:
-    """Parameter recovery on a generated dataset: does the model get the known weights back?"""
-    from hci.recovery import recovery_report
-
-    report = recovery_report(export, truth or export.with_suffix(".truth.json"), load_config(config))
-    typer.echo(json.dumps(report, indent=1))
 
 
 @app.command()

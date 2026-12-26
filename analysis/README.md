@@ -32,7 +32,6 @@ If `Rscript` isn't on your PATH or in the standard Windows folder, set `HCI_RSCR
 
 | Command | What it does |
 |---|---|
-| `hci simulate --n 32 --seed 1 --out data/generated_export.zip` | Generates a dataset in the analysis format from known ground truth, plus that truth (`--n` is required: the study has no fixed N) |
 | `hci validate --export X.zip` | Loads and checks an export, and lists counts, exclusions and flags |
 | `hci preferences --export X.zip` | RQ1–RQ3 (Session 1): consistency and fatigue, learning curves, starting points, clusters, background description, scene / language check |
 | `hci evaluation --export X.zip` | RQ4 (Session 2): SUS and SEQ scores, mixed models (language as a covariate), H4a contrasts, the H4b estimate and equivalence test, rankings |
@@ -43,7 +42,6 @@ If `Rscript` isn't on your PATH or in the standard Windows folder, set `HCI_RSCR
 | `hci report` | An index page linking the latest reports |
 | `hci all --export X.zip` | Everything the data allows, in order |
 | `hci parity --export X.zip` | Checks Python against the platform's plan engine on this export |
-| `hci recovery` | Parameter recovery on a generated dataset |
 | `hci identifiability` | Which busyness terms the clip set can support |
 
 Results go to `output/<run-id>/`: tables (CSV and LaTeX), figures (PNG and PDF), `report.html`, `report.md` and `run_manifest.json`.

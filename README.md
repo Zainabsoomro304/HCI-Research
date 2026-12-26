@@ -33,7 +33,7 @@ pnpm dev                    # http://localhost:3000
 | `ADMIN_PASSWORD` | Password for `/admin`. |
 | `SESSION_SECRET` | Long random string used to sign the admin cookie (≥ 16 characters). |
 | `PUBLIC_BASE_URL` | Base URL used in participant links, e.g. `https://study.example.org` (no trailing slash). |
-| `ALLOW_TEST_TOOLS` | `true` turns on simulated participants. Local and pilot deployments only, never the study deployment. |
+| `ALLOW_TEST_TOOLS` | `true` allows freezing a database that contains simulated participants. Local and pilot deployments only, never the study deployment. |
 
 ### Database options
 
@@ -160,10 +160,6 @@ Open **Prepare shopping sessions** (`/admin/prepare`). It shows who has finished
 }
 ```
 
-### Rehearsing with simulated participants
-
-Set `ALLOW_TEST_TOOLS=true` on a local or pilot deployment, **never on the study deployment**. A TEST MODE banner appears and Prepare shopping sessions gains test tools: create simulated `P-Sxxx` participants (aged 50–78, with a chosen share doing the study in Urdu and plausible older-adult preference profiles), simulate their Session 1 and Session 2 (including SUS and SEQ answers that follow each person's preferences) through the real session code, and do your own sessions alongside them. With the setting off, simulated participants can't be created and freezing refuses to run if any exist. Exports leave them out unless you tick the option.
-
 ### Session 2 (shopping, in person)
 
 On the participant's admin page click **Start Session 2**. Condition and task orders follow 4×4 balanced Latin squares (rows from the participant number; overridable before Session 2). Flow: consent re-confirmation (the same sheet and three boxes; stored as its own record, the Session 1 consent is never changed) → welcome → practice task (excluded from exports by default) → 4 × (task intro → shop with the condition's adaptation → finish → SEQ → SUS) → ranking → end (with the participant code). About 60 minutes.
@@ -219,11 +215,11 @@ Screening questionnaires (people under 50) are stored as a `screening` record wi
 ```bash
 pnpm lint               # TypeScript (strict)
 pnpm test               # unit + integration tests (throwaway embedded PostgreSQL)
-pnpm test:e2e           # Playwright: full Session 1, eligibility, resume, Session 2, admin + export, full rehearsal
+pnpm test:e2e           # Playwright: full Session 1, eligibility, resume, Session 2, admin + export
 cd analysis && uv run pytest
 ```
 
-Unit tests cover the 432-config space, contrast (AA/AAA), the trial schedule (incl. scene balance, runs ≤ 2, repeats keep their scene), translation keys and completeness in both languages, a placeholder scan of all participant-facing content, SUS and SEQ scoring, the consent template, the catalogue in both languages, Latin squares, task scoring, clip selection, media names, the plan engine and admin auth. Integration tests cover the session engines incl. language and eligibility screening, export columns and the freeze. `REHEARSAL_N=15 pnpm test:e2e rehearsal` (16 participants) and `REHEARSAL_N=31 pnpm test:e2e rehearsal` (32) run the full rehearsal in a throwaway local database: simulated participants plus one scripted participant who does Session 1 and Session 2 in Urdu through the participant interface, then freeze & generate, export and `hci validate`.
+Unit tests cover the 432-config space, contrast (AA/AAA), the trial schedule (incl. scene balance, runs ≤ 2, repeats keep their scene), translation keys and completeness in both languages, a placeholder scan of all participant-facing content, SUS and SEQ scoring, the consent template, the catalogue in both languages, Latin squares, task scoring, clip selection, media names, the plan engine and admin auth. Integration tests cover the session engines incl. language and eligibility screening and export columns.
 
 ---
 

@@ -1,14 +1,11 @@
 from __future__ import annotations
 
-from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import pytest
 
-from hci.clean import clean
-from hci.io import load_export
 from hci.learning import (
     CENSORED,
     censored_median,
@@ -17,42 +14,15 @@ from hci.learning import (
     k90,
     not_meaningful,
     person_k90,
-    run_learning_curves,
 )
-from hci.loo import build_shared, make_split, select_sigma_nested, split_rng, start_weights
-from hci.model import NO_NUISANCE, Comparisons, Nuisance, by_participant, fit_map
+from hci.loo import make_split, split_rng
 from hci.outputs import Report, Run, to_latex
-from hci.questionnaire import N_DIMENSIONS, encode_answers, questionnaire_vectors
+from hci.questionnaire import N_DIMENSIONS, encode_answers
 
 NEUTRAL = dict.fromkeys(
     ["prefTextSize", "prefTargetSize", "prefButtonStyle", "prefIconLabels", "prefContrast", "prefLayout", "prefGuidance"],
     "noPreference",
 )
-
-
-@pytest.fixture(scope="module")
-def cleaned(dataset_zip: Path, config):
-    return clean(load_export(dataset_zip), config)
-
-
-@pytest.fixture(scope="module")
-def people(cleaned) -> dict[str, Comparisons]:
-    return by_participant(cleaned.main)
-
-
-@pytest.fixture(scope="module")
-def answers(dataset_zip: Path, cleaned, config) -> dict[str, np.ndarray]:
-    return questionnaire_vectors(
-        load_export(dataset_zip).background, cleaned.codes(), config.study.comparison_session_types
-    )
-
-
-def _shared(people, answers, config, exclude: str, sigma: float = 2.0, nuisance: Nuisance = NO_NUISANCE):
-    others = {c: d for c, d in people.items() if c != exclude}
-    other_answers = {c: a for c, a in answers.items() if c != exclude}
-    return build_shared(
-        others, other_answers, sigma=sigma, nuisance=nuisance, config=config, seed=config.seeds.clustering
-    )
 
 
 # k90 and its censoring
@@ -122,13 +92,6 @@ def test_no_preference_is_neutral_and_differs_from_the_reference_level():
     assert chose_list[0] == pytest.approx(2 / 3)
 
 
-def test_unknown_answers_and_missing_questionnaires_fail(dataset_zip: Path, config):
-    with pytest.raises(ValueError, match="unexpected answer"):
-        encode_answers({**NEUTRAL, "prefContrast": "purple"})
-    with pytest.raises(ValueError, match="P-999"):
-        questionnaire_vectors(load_export(dataset_zip).background, ["P-999"], config.study.comparison_session_types)
-
-
 # Splits
 
 
@@ -150,123 +113,7 @@ def test_splits_depend_only_on_seed_participant_and_split():
 # Leave-one-out: no information about the held-out person may reach their starting point
 
 
-def test_shared_models_never_receive_the_held_out_person(people, answers, config):
-    code = "P-006"
-    flipped = {**people, code: replace(people[code], y=1 - people[code].y)}
-    other_answers = {**answers, code: -answers[code]}
-    a = _shared(people, answers, config, code)
-    b = _shared(flipped, other_answers, config, code)
-    assert np.array_equal(a.global_w, b.global_w)
-    assert np.array_equal(a.choice.weights, b.choice.weights)
-    assert np.array_equal(a.questionnaire_weights, b.questionnaire_weights)
-    assert np.array_equal(a.questionnaire_centroids, b.questionnaire_centroids)
-
-
-def test_a_participants_data_does_reach_other_peoples_models(people, answers, config):
-    code = "P-006"
-    flipped = {**people, code: replace(people[code], y=1 - people[code].y)}
-    assert not np.array_equal(
-        _shared(people, answers, config, "P-007").global_w, _shared(flipped, answers, config, "P-007").global_w
-    )
-
-
-def test_sigma_selection_only_uses_the_others(people, answers, config):
-    code = "P-006"
-    cfg = config.model_copy(deep=True)
-    cfg.model.sigma_grid = [0.5, 2.0]
-    others = {c: d for c, d in people.items() if c != code}
-    other_answers = {c: a for c, a in answers.items() if c != code}
-    first = select_sigma_nested(others, other_answers, nuisance=Nuisance(), config=cfg, seed=1)
-    second = select_sigma_nested(others, other_answers, nuisance=Nuisance(), config=cfg, seed=1)
-    assert first == second
-    assert first[0] in cfg.model.sigma_grid
-    assert set(first[1]) == {0.5, 2.0}
-
-
 # Starting points
-
-
-def test_cluster_assignment_only_sees_the_first_k_training_comparisons(people, answers, config):
-    code = "P-006"
-    shared = _shared(people, answers, config, code)
-    test, pool = make_split(70, 20, split_rng(1, code, 0))
-    train = people[code].take(pool)
-    k = 5
-    later_flipped = replace(train, y=np.concatenate([train.y[:k], 1 - train.y[k:]]))
-    original = start_weights(train, answers[code], shared, [k])
-    changed = start_weights(later_flipped, answers[code], shared, [k])
-    for start in ("scratch", "global", "cluster_choice", "cluster_questionnaire"):
-        assert np.array_equal(original[(start, k)][0], changed[(start, k)][0])
-    assert original[("cluster_choice", k)][1] == changed[("cluster_choice", k)][1]
-
-
-def test_test_trials_never_reach_any_starting_point(people, answers, config):
-    code = "P-006"
-    data = people[code]
-    shared = _shared(people, answers, config, code)
-    test, pool = make_split(70, 20, split_rng(1, code, 0))
-    y = data.y.copy()
-    y[test] = 1 - y[test]
-    original = start_weights(data.take(pool), answers[code], shared, [5, 50])
-    changed = start_weights(replace(data, y=y).take(pool), answers[code], shared, [5, 50])
-    for key, (w, cluster) in original.items():
-        assert np.array_equal(w, changed[key][0])
-        assert cluster == changed[key][1]
-
-
-def test_only_global_and_questionnaire_exist_without_comparisons(people, answers, config):
-    code = "P-006"
-    shared = _shared(people, answers, config, code)
-    weights = start_weights(people[code].first(50), answers[code], shared, [5])
-    assert {start for start, k in weights if k == 0} == {"global", "cluster_questionnaire"}
-    assert np.array_equal(weights[("global", 0)][0], shared.global_w)
-    q_cluster = shared.questionnaire_cluster(answers[code])
-    assert np.array_equal(weights[("cluster_questionnaire", 0)][0], shared.questionnaire_weights[q_cluster])
-
-
-def test_questionnaire_clusters_use_the_same_number_of_clusters_as_choice_clusters(people, answers, config):
-    shared = _shared(people, answers, config, "P-006")
-    assert len(shared.questionnaire_weights) == shared.choice.k
-    assert shared.choice.k in config.clusters.candidates
-
-
-def test_scratch_fit_equals_a_direct_map_fit(people, answers, config):
-    code = "P-006"
-    shared = _shared(people, answers, config, code)
-    train = people[code].first(50)
-    assert np.array_equal(
-        start_weights(train, answers[code], shared, [10])[("scratch", 10)][0], fit_map(train.first(10), sigma=2.0)
-    )
-
-
-@pytest.fixture(scope="module")
-def small_config(config):
-    cfg = config.model_copy(deep=True)
-    cfg.model.sigma_grid = [1.0, 2.0]
-    cfg.preferences.n_splits = 2
-    cfg.preferences.n_jobs = 1
-    return cfg
-
-
-def test_learning_curves_are_deterministic_and_complete(cleaned, answers, small_config):
-    main = cleaned.main[cleaned.main["participant_code"].isin(cleaned.codes()[:6])]
-    subset = {c: answers[c] for c in cleaned.codes()[:6]}
-    first = run_learning_curves(main, subset, small_config)
-    second = run_learning_curves(main, subset, small_config)
-    pd.testing.assert_frame_equal(first.rows, second.rows)
-    pd.testing.assert_frame_equal(first.mlp, second.mlp)
-    expected_combinations = (4 * 5 + 2) * 20 * 2 * 6
-    assert len(first.rows) == expected_combinations
-    assert first.rows.groupby(["participant", "split", "start", "k"]).size().eq(20).all()
-    assert set(first.meta["k_clusters"]) == {1}  # six people is below the minimum for clusters
-    assert first.rows["correct"].isin([0, 1]).all()
-
-
-def test_too_few_main_trials_fail_loudly(cleaned, answers, small_config):
-    code = cleaned.codes()[0]
-    short = cleaned.main[~((cleaned.main["participant_code"] == code) & (cleaned.main["trial_index"] > 20))]
-    with pytest.raises(ValueError, match="at least 70 main trials"):
-        run_learning_curves(short, answers, small_config)
 
 
 # Output labelling

@@ -193,7 +193,7 @@ def select_sigma(
     nuisance: Nuisance = NO_NUISANCE,
 ) -> tuple[float, dict[float, float]]:
     """Scratch-prior sigma by within-person cross-validated log-loss. Milestone 2 extends the objective to every
-    starting point; this version serves the parameter-recovery tests."""
+    starting point."""
     rng = np.random.default_rng(seed)
     assignments = [rng.permutation(len(p)) % folds for p in people]
     losses: dict[float, float] = {}

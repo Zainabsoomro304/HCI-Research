@@ -95,7 +95,7 @@ simulate:
   cluster_probs: [0.34, 0.33, 0.33]
   # Weights in logit units. Feature order: textSize.large textSize.xlarge targetSize.large buttonStyle.outlined
   # buttonStyle.raised iconLabels.iconText contrast.high layout.grid2 layout.list guidance.hints.
-  # Plausible older-adult profiles (mirrors src/config/simulation.ts): (1) wants larger text, bigger targets, labels and
+  # Plausible older-adult profiles: (1) wants larger text, bigger targets, labels and
   # high contrast; (2) likes the standard look but values labels and roomier layouts; (3) wants larger text and labels,
   # dislikes the list layout and hints.
   cluster_means:
@@ -116,7 +116,7 @@ simulate:
   rt_median_ms: 1800
   rt_log_sd: 0.6
   incomplete_participants: 0
-  shopping:                           # mirrors SIMULATION.shopping in src/config/simulation.ts
+  shopping:
     scenario: equivalence             # equivalence | cluster5_worse
     scenarios:
       equivalence: {cluster5_shift: 0.0}
