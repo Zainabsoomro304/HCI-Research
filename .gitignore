@@ -32,10 +32,6 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 
-# Simulated study (personas, run state, logs, screenshots): never committed
-simulation/personas.json
-simulation/state.json
-simulation/logs/
-simulation/screens/
-simulation/out/
+# Simulated study (simulator, personas, run state, logs, screenshots): never committed
+simulation/
 .next-sim/
