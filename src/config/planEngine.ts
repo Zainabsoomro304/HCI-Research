@@ -23,8 +23,8 @@ export const PLAN_ENGINE = {
   kmeansInits: 20,
   /**
    * A cluster count is allowed only if every cluster has at least this many people. The rule is applied to every fit,
-   * so under leave-one-out each held-out person's clusters come from groups of at least this size. If neither 2 nor 3
-   * clusters qualifies, one cluster is used (cluster = global). Given the small sample (N = 16), the minimum cluster
+   * so under leave-one-out each held-out person's clusters come from groups of at least this size. If 2
+   * clusters do not qualify, one cluster is used (cluster = global). Given the small sample (N = 16), the minimum cluster
    * size is 4 (set before the simulated study's data collection).
    */
   minClusterSize: 4,
